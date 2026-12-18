@@ -36,7 +36,7 @@ The local JWT contract uses HS256 with `JWT_SECRET`, issuer `pmf-gateway`, audie
 | --- | --- | --- | --- |
 | GET | `/` | Public | 200, original JSON greeting |
 | GET | `/health/live` | Public | 200, Alive |
-| GET | `/health/ready` | Public | 200, demo HTTP readiness only |
+| GET | `/health/ready` | Public | JSON with `status`, `postgresql` and `rabbitmq`. Returns 200 when both authenticated checks succeed, or 503 when either is down or unconfigured. Both checks share a three-second deadline. |
 | POST | `/api/v1/notifications` | Service | 202, static acceptance |
 | GET | `/api/v1/notifications` | User | 200, static inbox |
 | GET | `/api/v1/notifications/unread-count` | User | 200, 0 |
@@ -45,14 +45,43 @@ The local JWT contract uses HS256 with `JWT_SECRET`, issuer `pmf-gateway`, audie
 
 ### Local dependencies
 
-Use Docker Compose to start an isolated development copy of the shared PostgreSQL database and RabbitMQ. The connection check authenticates to both without creating tables, queues or messages.
+Use Docker Compose to start an isolated development copy of PostgreSQL 17 and RabbitMQ. If your `.env` predates Stage 02, keep the existing secrets, add separate random `MIGRATION_PASSWORD` and `DB_PASSWORD` values, and copy the two database URL **templates** and pool settings from [.env.example](.env.example). Set the passwords before the URLs in the file. The migration command reads `MIGRATION_DATABASE_URL` independently of JWT and RabbitMQ.
 
 ```powershell
 docker compose up -d --wait
+docker compose run --rm bootstrap
+go run ./cmd/migrate up
+go run ./cmd/migrate version
 go run ./cmd/checkdeps
 ```
 
-PostgreSQL uses `127.0.0.1:5433/pmf_master_db`. RabbitMQ uses `127.0.0.1:5673` with the [management UI](http://127.0.0.1:15673/) on port 15673. Both use the account `pmf` and separate passwords from `.env`. Use `docker compose stop` to stop the containers and retain local data.
+PostgreSQL uses `127.0.0.1:5433/pmf_master_db`. RabbitMQ uses `127.0.0.1:5673` with the [management UI](http://127.0.0.1:15673/) on port 15673. The connection check authenticates to both without writing data. Use `docker compose stop` to retain local data.
+
+### Notification migrations
+
+The bootstrap service uses the local PostgreSQL administrator `pmf` to run [roles.sql](migrations/bootstrap/roles.sql) on new or existing volumes. This creates the schema and two login roles. Rerunning bootstrap checks existing ownership and leaves existing passwords unchanged. For managed databases, provision equivalent roles with the database administrator.
+
+| Command | Effect |
+| --- | --- |
+| `go run ./cmd/migrate up` | Apply pending embedded migrations under `notification_migrator`. Safe to repeat. |
+| `go run ./cmd/migrate version` | Read the version and dirty flag. First use initializes `notification.schema_migrations`. |
+| `go run ./cmd/migrate down` | Reverse one migration. |
+| `go run ./cmd/migrate down 2` | Reverse two migrations, newest first. |
+
+Run migrations once per deployment before starting replicas. Only the migration command needs owner credentials. Use `notification_runtime` for `DATABASE_URL`. The local pool defaults to 0–4 connections with a five-second operation deadline including acquisition.
+
+**Rollback can delete accepted data.** Test down migrations on disposable databases. Prefer a forward fix on populated deployments. If a migration leaves dirty history, stop deployment, inspect the failed SQL and actual schema with the database owner, and reconcile or restore the last consistent version before retrying. The command never clears a dirty flag automatically.
+
+### Verification
+
+The integration suite requires Docker and starts its own ephemeral `postgres:17-alpine` container on a random loopback port. It ignores local database URLs. It exercises the migration executable, permissions, concurrent reservations, 100,000-row fixtures and a schema dump restored to a second database. Use verbose output to inspect the query plans.
+
+```powershell
+go mod verify
+go test ./...
+go vet -tags=integration ./...
+go test -count=1 -v -tags=integration ./tests/integration/postgres/...
+```
 
 ## Project layout
 
@@ -61,9 +90,13 @@ main.go                       HTTP startup and dependency wiring
 cmd/
   checkdeps/main.go           PostgreSQL and RabbitMQ connection check
   devtoken/main.go            Local JWT generator
+  migrate/main.go             Service-local migration command
+migrations/                   SQL pairs and administrator bootstrap
+tests/integration/postgres/   Disposable PostgreSQL tests and load fixture
 internal/
   auth/jwt.go                 JWT verification and claims
   config/config.go            Environment and .env loading
+  postgres/                   Bounded pgx pool and transactions
   transport/http/
     auth.go                   Bearer authentication and role checks
     router.go                 Routes and static handlers

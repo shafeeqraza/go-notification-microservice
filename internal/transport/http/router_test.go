@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,7 +12,29 @@ import (
 
 	"notification-service/internal/auth"
 	"notification-service/internal/config"
+	"notification-service/internal/health"
 )
+
+func TestReadiness(t *testing.T) {
+	for _, tc := range []struct {
+		db, broker     bool
+		code           int
+		status, pg, mq string
+	}{
+		{true, true, 200, "ready", "up", "up"},
+		{true, false, 503, "not_ready", "up", "down"},
+		{false, true, 503, "not_ready", "down", "up"},
+		{false, false, 503, "not_ready", "down", "down"},
+	} {
+		checks := health.Checks{Postgres: func(context.Context) bool { return tc.db }, RabbitMQ: func(context.Context) bool { return tc.broker }}
+		w := httptest.NewRecorder()
+		NewRouter(config.JWT{}, checks).ServeHTTP(w, httptest.NewRequest("GET", "/health/ready", nil))
+		var body map[string]string
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != tc.code || body["status"] != tc.status || body["postgresql"] != tc.pg || body["rabbitmq"] != tc.mq {
+			t.Fatalf("db=%t broker=%t: %d %s", tc.db, tc.broker, w.Code, w.Body.String())
+		}
+	}
+}
 
 func TestNotificationAccess(t *testing.T) {
 	cfg := config.JWT{
@@ -18,7 +42,7 @@ func TestNotificationAccess(t *testing.T) {
 		Issuer:   "test-gateway",
 		Audience: "notification-service",
 	}
-	router := NewRouter(cfg)
+	router := NewRouter(cfg, health.New("", ""))
 	const inbox = "/api/v1/notifications"
 
 	for _, tc := range []struct {

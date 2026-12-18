@@ -1,13 +1,13 @@
 # Notification service implementation plan
 
-**Planning only.** Start with [Stage 01](stages/01-project-structure.md). Each linked guide covers one reviewable change. The [local demo](../../README.md) overlaps with stages 01, 03 and 04. Treat it as a prototype to review. No stage is marked complete by this plan.
+Start with [Stage 01](stages/01-project-structure.md). Each guide covers one reviewable change. The [local demo](../../README.md) overlaps with stages 01, 03 and 04. Stage 02 has a tested PostgreSQL schema and migration command. The HTTP demo still returns static responses.
 
 ## Roadmap
 
 | Stage | What the team should be able to demonstrate |
 | --- | --- |
 | [01 · Project structure and dependencies](stages/01-project-structure.md) | Keep business rules independent of drivers and transports. |
-| [02 · PostgreSQL schema and migrations](stages/02-postgresql.md) | Review the [database diagram](stages/notification-schema.svg), column definitions and constraints before designing endpoints. |
+| [02 · PostgreSQL schema and migrations](stages/02-postgresql.md) | Install and roll back the [notification schema](stages/notification-schema.svg), verify constraints and demonstrate isolation from the gateway. |
 | [03 · Configuration and HTTP endpoints](stages/03-http-configuration.md) | Define demo routes, environment settings and gateway timeouts. |
 | [04 · JWT authentication and authorization](stages/04-jwt-access.md) | Separate trusted senders from inbox owners and plan future gateway JWT integration. |
 | [05 · Notification creation and transactional outbox](stages/05-acceptance.md) | Make a retried POST return one durable receipt. |

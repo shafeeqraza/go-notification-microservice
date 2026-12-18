@@ -16,6 +16,27 @@ services:
       timeout: 3s
       retries: 12
 
+  bootstrap:
+    profiles: ["tools"]
+    image: postgres:17-alpine
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      MIGRATION_PASSWORD: ${MIGRATION_PASSWORD:-}
+      DB_PASSWORD: ${DB_PASSWORD:-}
+    volumes:
+      - ./migrations/bootstrap/roles.sql:/roles.sql:ro
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        test -n "$$MIGRATION_PASSWORD" && test -n "$$DB_PASSWORD" && test "$$DB_PASSWORD" != "$$MIGRATION_PASSWORD" || {
+          echo 'Set distinct MIGRATION_PASSWORD and DB_PASSWORD values' >&2
+          exit 1
+        }
+        exec psql -X -h postgres -U pmf -d pmf_master_db -f /roles.sql
+
   rabbitmq:
     image: rabbitmq:4-management
     hostname: pmf-rabbitmq

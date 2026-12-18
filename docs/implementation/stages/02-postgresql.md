@@ -2,7 +2,7 @@
 
 [All stages](../README.md) · [Previous](01-project-structure.md) · [Next](03-http-configuration.md)
 
-**Goal** — Agree on what the service must remember before designing the HTTP and JWT contracts. This is a proposed schema for review. It assumes one globally unique ID per user and one per sending service. If those IDs are tenant-specific, include the verified tenant in ownership, lookup and uniqueness keys before writing migrations.
+**Implemented and tested on PostgreSQL 17.** See [setup and migration commands](../../../README.md#notification-migrations). The schema assumes globally unique IDs for users and sending services. If either ID is tenant-specific, include the verified tenant in ownership, lookup and uniqueness keys before accepting production traffic.
 
 ## Database diagram
 
@@ -29,7 +29,7 @@ An **inbox-only** request creates just a receipt and a notification. Quarantine 
 
 ## Column dictionary
 
-Each entry uses a proposed PostgreSQL type. “Nullable” describes whether the column may be empty. All timestamps use `timestamptz`. PK means primary key, FK means foreign key and UQ means unique. Multiple PK entries in one table form a single composite key.
+“Nullable” describes whether a column may contain SQL null. All timestamps use `timestamptz`. PK means primary key, FK means foreign key and UQ means unique. Multiple PK entries in one table form a single composite key.
 
 ### 1. Receipts
 
@@ -76,7 +76,7 @@ Each entry uses a proposed PostgreSQL type. “Nullable” describes whether the
 | `next_attempt_at` | timestamptz | Yes | Earliest scheduled retry. Set only while waiting and synchronized with the scoped event. |
 | `lease_token` | uuid | Yes | Unique ownership token that prevents an old worker from saving a late result. |
 | `lease_until` | timestamptz | Yes | Time after which recovery can investigate the interrupted worker claim. |
-| `provider_key` | uuid | No | Stable key reused for OneSignal deduplication or for deriving the SMTP Message-ID. |
+| `provider_key` | uuid | No | UQ. Stable key reused for OneSignal deduplication or for deriving the SMTP Message-ID. |
 | `provider_id` | text | Yes | Provider’s reference after a successful submission, if available. |
 | `last_error_code` | text | Yes | Safe, normalized reason for the last failure, without address or message content. |
 | `updated_at` | timestamptz | No | Timestamp of the last transition for troubleshooting stalled work. |
@@ -112,7 +112,7 @@ Each entry uses a proposed PostgreSQL type. “Nullable” describes whether the
 | `event_id` | uuid | No | FK to the outbox event that authorized this attempt. |
 | `started_at` | timestamptz | No | Time the worker claimed the send. The first start also anchors provider deduplication windows. |
 | `finished_at` | timestamptz | Yes | Null while in progress. An expired lease with no finish time needs investigation. |
-| `outcome` | text | Yes | Acceptance, temporary failure, permanent rejection or uncertain result. Null until classified. |
+| `outcome` | text | Yes | `accepted`, `temporary_failure`, `rejected` or `uncertain`. Null until the attempt finishes. |
 | `provider_id` | text | Yes | External reference returned on this particular attempt. |
 | `error_code` | text | Yes | Safe reason for this attempt’s failure, retained even after a later success. |
 
@@ -163,14 +163,13 @@ Use [PostgreSQL keys and constraints](https://www.postgresql.org/docs/current/dd
 
 **Retention.** Keep receipts until both the inbox and the agreed replay window have expired. Only purge an inbox item after its dependent delivery, event and audit retention requirements are satisfied. Archive or remove related rows in a coordinated transaction with deferred constraint checks where needed. Never cascade deletion into pending work.
 
-## Files and implementation sequence
+## Implementation
 
-1. Place versioned migration pairs in `migrations/`. Create schema and roles first, then core tables, then outbox and recovery tables. Keep migration ownership separate from application replicas.
-2. Use UUIDs for service-generated IDs and timezone-aware timestamps. Require valid channel and status values, nonnegative counts, consistent lease fields and a destination for email. Protect email addresses and restrict who can view content.
-3. Reference notifications from deliveries and reference deliveries from attempts. Enforce that a scoped event points to a delivery belonging to the same notification. Use a partial unique index for the initial event and a unique retry origin per delivery attempt.
-4. Design receipt retention independently of content retention. A receipt can retain the original ID after permitted content deletion. Keep active delivery data until recovery finishes. Avoid cascading deletes of pending work.
-5. Define `internal/postgres/pool.go`, `transactions.go` and per-use-case query files. Pass deadlines to each operation. Limit transaction duration. Perform HTTP, AMQP and provider calls outside database transactions.
-6. Add migration tests and query-plan fixtures with hot recipients, mostly-read inboxes, many completed jobs and expired leases. Test upgrades against a populated previous version.
+The [five SQL pairs](../../../migrations/) create receipts and inbox items, then deliveries and events, then attempts and recovery records. Version 4 validates existing rows, adds circular foreign keys and enforces event scope. Version 5 adds operational indexes and runtime permissions. The administrator bootstrap runs separately so the migration driver can keep its history in `notification.schema_migrations` from first use.
+
+A unique key on `(event_id, delivery_id)` allows one attempt per channel per event. A partial unique index allows one unfinished attempt per delivery. Scope triggers reject a sibling channel’s retry even on the same notification. A manual replacement must target the exact delivery and have no automatic retry origin. Runtime grants protect routing and identity fields. Operator writes to replay audit and quarantine resolution require separate authorization in Stage 11.
+
+The [pgx adapter](../../../internal/postgres/) uses Read Committed transactions with a shared deadline for acquisition, queries and commit. Pass the callback context to each query. Use database time for leases and keep provider, HTTP and AMQP calls outside transactions. Stages 05–11 own the production use cases.
 
 ## State and recovery contract
 
@@ -190,11 +189,11 @@ Outbox publication moves from `pending` to `claimed` to `published`. An unsucces
 
 ## Index and capacity plan
 
-| Access pattern | Proposed index or control |
+| Access pattern | Index or control |
 | --- | --- |
 | Newest inbox page | `(recipient_id, created_at DESC, id DESC)` |
 | Unread count and mark-all | Partial index by recipient and creation order where `read_at IS NULL` |
-| Due outbox jobs | Partial index on `(available_at, event_id)` for pending events |
+| Due outbox jobs | Partial index on `(available_at, event_id)` for pending events where `resolved_at IS NULL` |
 | Recover stalled work | Separate indexes on lease expiry for claimed rows and publish time for unresolved published events |
 | Worker and replay | Delivery uniqueness by notification and channel, indexed event and delivery references |
 
@@ -202,14 +201,18 @@ Set a total pool budget with the database owner. Divide it across peak simultane
 
 ## Failure and acceptance checks
 
-- [ ] Rehearse a fresh installation, upgrade and rollback on a disposable copy. A failed migration leaves other schemas intact.
-- [ ] Race identical callers and keys. Only one receipt and one initial event can commit. Distinct callers can reuse the same key.
-- [ ] Invalid channel pairs, duplicate deliveries and unrelated scoped event references fail database constraints.
-- [ ] Verify key queries with realistic data and execution plans. Demonstrate pool exhaustion produces bounded waits.
-- [ ] Prove a runtime role cannot alter schema or access gateway tables. Demonstrate backup recovery before enabling production writes.
+The [integration suite](../../../tests/integration/postgres/) exercises the compiled CLI and SQL in an isolated PostgreSQL 17 container. The local Compose bootstrap also reached version 5 with a clean history in a separate temporary project.
+
+- [x] Fresh installation, concurrent migrations, populated upgrade, rollback, dirty history and preservation of gateway data.
+- [x] 100 concurrent reservations under one key produced one receipt, one notification, two deliveries and one initial event. A different sender reused the key.
+- [x] Invalid channels, duplicate deliveries, overlapping attempts and unrelated scoped events failed database constraints.
+- [x] All eight measured queries used their intended indexes. A one-connection pool respected a 75 ms caller deadline under contention.
+- [x] Runtime access to schema changes, migration history and gateway tables was denied. A schema dump restored into a second database with data, permissions, constraints and indexes intact.
+
+One local run loaded and analyzed 100,000 notifications, deliveries and outbox events each in 35.9 seconds. The hot inbox held 30,000 items with 300 unread. PostgreSQL reported 0.13 ms for the first page, 1.02 ms for unread count, 11.06 ms for marking 300 rows read and 0.18 ms for a 25-job claim query. These are single-run execution times with synthetic data. Measure production capacity separately.
 
 ## Decisions for review
 
-Approve migration tooling, identity scope, mailbox encryption, retention and the shared connection budget. Keep receipt retention longer than gateway automatic retries, outages and authorized replay combined. Record a maximum replay age to make that guarantee testable.
+Confirm identity scope, mailbox key management, retention and the shared connection budget before production writes. Stage 05 must encrypt email addresses before insertion. The schema checks only the presence of nonempty bytes. Automated purging remains disabled. Keep receipt retention longer than gateway automatic retries, outages and authorized replay combined. Record a maximum replay age to make that guarantee testable.
 
 **Next stage** [03 · Configuration and HTTP endpoints](03-http-configuration.md)
