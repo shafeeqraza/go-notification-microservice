@@ -1,0 +1,30 @@
+title Notification service
+direction right
+typeface clean
+styleMode plain
+colorMode pastel
+connectorStyle arc
+
+gateway [label: "API Gateway", icon: server, color: #285bee]
+relay [label: "Gateway publisher", icon: send, color: #1678cf]
+api [label: "Go API", icon: go, color: #0098bd]
+db [label: "Shared PostgreSQL", icon: postgres, color: #2563c9]
+publisher [label: "Delivery publisher", icon: send, color: #008369]
+queue [label: "RabbitMQ", icon: rabbitmq, color: #f76b06]
+worker [label: "Go worker", icon: settings, color: #6245c9]
+push [label: "OneSignal", icon: bell, color: #ed3151]
+mail [label: "SMTP", icon: mail, color: #ed9f03]
+user [label: "Recipient", icon: monitor, color: #087d67]
+
+gateway <> db: Save gateway request / Commit
+db <> relay: Claim due requests / Save ACK or backoff
+relay <> api: Retry same key / ACK 202 + ID
+api <> db: Commit notification + delivery outbox
+db <> publisher: Poll delivery outbox / Mark published
+publisher <> queue: Publish / Confirm
+queue <> worker: Deliver / ACK after save
+worker > db: Record each channel
+worker > push: Push + retry key
+worker > mail: Email
+push > user
+mail > user

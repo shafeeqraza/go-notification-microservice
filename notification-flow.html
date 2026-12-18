@@ -1,0 +1,1190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notification service · Flow simulator</title>
+<style>
+* {box-sizing:border-box}
+:root {--ink:#15223c;--muted:#586984;--line:#dfe5f0;--blue:#285bee;--mono:"Cascadia Mono",Consolas,monospace}
+body {margin:0;color:var(--ink);background:white;font:15px "Segoe UI",Arial,sans-serif}
+button,select {font:inherit;color:inherit;cursor:pointer;border:none;background:none}
+button:focus-visible,select:focus-visible,input:focus-visible {outline:3px solid #92b7ff;outline-offset:3px}
+button,select,.row {display:flex;align-items:center;justify-content:center;gap:10px}
+button {border-radius:10px;font-weight:600}
+button:hover,select:hover {background:#edf2ff}
+button:active {transform:translateY(1px)}
+button:disabled {opacity:.35;cursor:default}
+canvas {display:block}
+.screen {min-height:100vh;min-height:100svh;display:flex;flex-direction:column}
+.bounds {width:min(92%,1520px);margin:auto}
+header {border-bottom:1px solid var(--line)}
+header .bounds {display:flex;align-items:center;justify-content:space-between;padding:19px 0;gap:16px}
+.brand {gap:13px}
+h1 {font-size:21px;letter-spacing:-.7px;margin:0;font-weight:700}
+.subtitle {padding-left:16px;border-left:1px solid var(--line);font-weight:500;color:var(--muted)}
+.primary {background:var(--blue);color:white;box-shadow:0 3px 7px #235aff23}
+.primary:hover {background:#1949d6}
+#send {height:42px;padding:0 19px}
+select {appearance:none;font-weight:600;position:relative;z-index:1;padding:0 34px 0 14px;height:42px;border:1px solid #d5ddec;border-radius:10px;background:transparent}
+.select {position:relative}
+.select canvas {position:absolute;right:11px;top:50%;transform:translateY(-50%);pointer-events:none;z-index:2}
+.map {position:relative;flex:1;min-height:420px;isolation:isolate;background:radial-gradient(#cdd8ea99 .85px,transparent 1px) center / 20px 20px,#f7f9fd;overflow:hidden}
+#scene {position:absolute;width:100%;height:100%;inset:0}
+.request {position:absolute;top:20px;left:4%;gap:12px;color:var(--muted);font:13px var(--mono)}
+.status {font:600 13px "Segoe UI",Arial,sans-serif;display:flex;align-items:center;gap:8px}
+.status:before {content:"";width:8px;height:8px;background:currentColor;border-radius:50%}
+.status[data-state="Playing"] {color:var(--blue)}
+.status[data-state="Complete"] {color:#087d67}
+#requestId {border-left:1px solid #ccd4e3;padding-left:12px}
+#scenario {width:248px}
+#inspect {color:#ac4219;font-size:13px;padding:5px 10px;background:#fff2e5;border:1px solid #f5cead}
+#inspect[hidden] {display:none}
+#inspect:hover {background:#ffe4cc}
+.request {height:28px;top:14px}
+.ledger {display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);background:#f7f9fd;padding:10px 4%}
+.ledger div {display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+#guideButton{color:var(--blue);padding:6px 9px;font-size:14px}
+dialog{width:min(680px,95vw);max-height:90svh;border:none;border-radius:18px;color:var(--ink);padding:24px;box-shadow:0 14px 56px #17264c45}
+dialog::backdrop{background:#101c3d65}
+dialog header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;padding-bottom:10px}
+dialog button{padding:8px 12px;background:#eff3fe;color:var(--blue)}
+dialog h2{font-size:23px}
+dialog h3{font-size:16px;margin:18px 0 5px}
+dialog p,dialog td,dialog th{font-size:14px;line-height:1.5}
+dialog table{margin:12px 0;width:100%;border-collapse:collapse;text-align:left}
+dialog td,dialog th{border-bottom:1px solid var(--line);vertical-align:top;padding:9px 5px}
+dialog th{width:29%}
+dialog code{font-size:13px;color:#174ac1}
+dialog code {overflow-wrap:anywhere}
+.ledger strong {font-weight:600;color:var(--ink)}
+.ledger strong[data-tone="ok"]{color:#087d67}
+.ledger strong[data-tone="warning"]{color:#b73f1e}
+.info[data-tone="warning"] .eyebrow,.info[data-tone="warning"] pre::first-line{color:#b73f1e}
+.info[data-tone="warning"] .detail{background:#fff7ef;border-color:#f6d5b4}
+.info[data-tone="ok"] .eyebrow,.info[data-tone="ok"] pre::first-line{color:#087d67}
+.info {display:grid;grid-template-columns:1.25fr 1fr;gap:5%;min-height:169px;align-items:center;padding:20px 0}
+.eyebrow {font-weight:700;font-size:12px;letter-spacing:1.2px;display:flex;align-items:center;gap:10px;text-transform:uppercase;color:var(--blue)}
+.eyebrow span+span {color:var(--muted);letter-spacing:.9px}
+.eyebrow span+span:before {content:"";display:inline-block;width:4px;height:4px;background:#acb6c6;border-radius:50%;vertical-align:middle;margin-right:10px}
+h2 {font-size:clamp(22px,1.95vw,31px);letter-spacing:-.8px;margin:7px 0;line-height:1.2}
+p {margin:0;font-size:16px;line-height:1.45;color:var(--muted);max-width:690px}
+.detail {border-radius:13px;border:1px solid var(--line);padding:14px 18px;background:#f7f9fc;min-width:0}
+.detail header {border:0;display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.9px}
+pre {font:clamp(12px,1vw,15px)/1.55 var(--mono);margin:7px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+pre::first-line {font-weight:700;color:#184cc6}
+footer {border-top:1px solid var(--line)}
+.player {display:flex;align-items:center;gap:24px;padding:16px 0 20px;border-top:1px solid var(--line)}
+.controls {gap:4px}
+.controls button {width:36px;height:38px}
+.controls #play {border-radius:50%;height:46px;width:46px;margin:0 3px}
+#track {position:relative;flex:1;height:34px;display:flex;align-items:center;gap:3px}
+#track i {flex:1;height:6px;border-radius:6px;background:linear-gradient(to right,var(--blue) var(--fill,0%),#dfe6f2 var(--fill,0%))}
+#track i.current {height:9px}
+#track i.fault {background:#e96635}
+#track i.backoff {background:#eda625}
+#track i.recovery {background:linear-gradient(to right,#008369 var(--fill,0%),#b1ded3 var(--fill,0%))}
+#scrub {margin:0;appearance:none;background:transparent;position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+#scrub::-webkit-slider-thumb {appearance:none;width:14px;height:14px;background:var(--blue);border:2px solid white;border-radius:50%;box-shadow:0 0 0 1px #285bee55}
+#scrub::-moz-range-thumb {background:var(--blue);width:12px;height:12px;border:2px solid white;border-radius:50%}
+#elapsed {font:13px var(--mono);white-space:nowrap;color:var(--muted)}
+#speed {height:34px;font-size:14px;padding-left:12px}
+@media(min-width:1550px){.info{min-height:196px}.player{padding:22px 0}.map{min-height:510px}}
+@media(max-width:1280px){.subtitle{display:none}.info{gap:3%;grid-template-columns:1.1fr 1fr;min-height:180px}p{font-size:14px}.player{gap:14px}.ledger div{font-size:12px}.ledger{padding:8px 4%}}
+@media(min-width:761px) and (max-height:860px){.map{min-height:380px}.info{min-height:148px;padding:10px 0}header .bounds{padding:12px 0}.player{padding:10px 0}p{font-size:14px}}
+@media(max-width:1020px){
+  header .bounds{flex-wrap:wrap;gap:8px;padding:10px 0}.actions{width:100%;justify-content:space-between}
+  #scenario{width:220px;font-size:13px}
+}
+@media(min-width:761px) and (max-height:760px){
+  .map{min-height:344px}header .bounds{padding:11px 0}.player{padding:11px 0}
+  .info{min-height:145px;padding:10px 0}p{font-size:14px}h2{font-size:22px}
+}
+@media(max-width:760px){
+  header .bounds {flex-wrap:wrap;padding:10px 0;gap:8px}
+  h1 {font-size:18px}.brand{gap:8px}.brand canvas{max-width:29px;max-height:29px}
+  .actions {gap:6px}select,#send {height:34px;font-size:13px}
+  #send{padding:0 10px}.map{min-height:555px}
+  .request{top:4px;font-size:11px;gap:6px}.status{font-size:12px}
+  #inspect{font-size:11px;padding:3px 6px}.ledger{display:grid;grid-template-columns:1fr 1fr;gap:5px 14px}
+  .ledger div{justify-content:space-between;gap:4px;font-size:11px}
+  .brand{width:100%}#guideButton{margin-left:auto;font-size:12px;padding:5px}
+  dialog{padding:15px}
+  footer .bounds{display:flex;flex-direction:column}
+  .player{order:-1;display:grid;grid-template-columns:1fr auto auto;padding:4px 0 10px;gap:2px 9px;border-bottom:1px solid var(--line);border-top:none}
+  #track{grid-column:1/-1;grid-row:1;height:26px;gap:2px}
+  .controls{justify-content:flex-start;gap:0}.controls button{width:31px}
+  .controls #play{width:38px;height:38px}#elapsed{font-size:11px}
+  .info{display:block;padding:14px 0}.detail{margin-top:14px}.eyebrow{font-size:10px}
+}
+@media(max-width:560px){
+  .actions{display:grid;grid-template-columns:1fr auto;width:100%}
+  .actions .select:first-child{grid-column:1/-1}#scenario,#channels{width:100%}
+  .info h2{font-size:20px}
+}
+</style>
+</head>
+<body>
+<main class="screen">
+  <header>
+    <div class="bounds">
+      <div class="row brand">
+        <canvas data-icon="brand" aria-hidden="true"></canvas>
+        <h1>Notification service</h1>
+        <span class="subtitle">Flow simulator</span>
+        <button id="guideButton" aria-haspopup="dialog">Retry guide</button>
+      </div>
+      <div class="row actions">
+        <div class="select">
+          <select id="scenario" aria-label="Delivery scenario">
+            <option value="normal">Normal delivery</option>
+            <optgroup label="Gateway outbox">
+              <option value="beforeCommit">Go crash before commit</option>
+              <option value="gatewayDB">Gateway write fails</option>
+              <option value="gatewayCrash">Gateway crash before POST</option>
+              <option value="gatewayAck">Crash after HTTP ACK</option>
+              <option value="gatewayLimit">HTTP retry limit</option>
+              <option value="goRate">Go requests backoff</option>
+              <option value="rateLimit">Gateway rate limit</option>
+            </optgroup>
+            <optgroup label="Notification API">
+              <option value="dbDown">DB down during request</option>
+              <option value="apiCrash">API crash before reply</option>
+              <option value="lostResponse">Lost HTTP response</option>
+              <option value="commitSaved">Lost COMMIT · saved</option>
+              <option value="commitRolledBack">Lost COMMIT · rolled back</option>
+              <option value="conflict">Conflicting request key</option>
+            </optgroup>
+            <optgroup label="Outbox and RabbitMQ">
+              <option value="crash">Crash before publish</option>
+              <option value="broker">RabbitMQ offline</option>
+              <option value="routing">Unroutable job</option>
+              <option value="confirmLost">Lost publish confirmation</option>
+              <option value="malformed">Malformed queue message</option>
+            </optgroup>
+            <optgroup label="Worker and providers">
+              <option value="lease">Worker crash before send</option>
+              <option value="pushCrash" data-channel="push">Crash after push</option>
+              <option value="smtpCrash" data-channel="email">Crash after SMTP</option>
+              <option value="retry">Temporary provider error</option>
+              <option value="exhausted">Retry limit reached</option>
+              <option value="invalid">Permanent rejection</option>
+              <option value="ackLost">Crash before ACK</option>
+            </optgroup>
+          </select>
+          <canvas data-icon="down"></canvas>
+        </div>
+        <div class="select">
+          <select id="channels" aria-label="Delivery channels">
+            <option value="both">Push + email</option>
+            <option value="push">Push only</option>
+            <option value="email">Email only</option>
+          </select>
+          <canvas data-icon="down"></canvas>
+        </div>
+        <button class="primary" id="send" title="Start a new simulated request"><canvas data-icon="send"></canvas>Send request</button>
+      </div>
+    </div>
+  </header>
+  <section class="map" aria-label="Notification service architecture">
+    <canvas id="scene" role="img" aria-label="The API Gateway stores each request before its publisher calls Go. Missing acknowledgements trigger delayed retries with the same key. Go commits the notification and delivery job before returning 202. One RabbitMQ worker records provider results before acknowledging."></canvas>
+    <div class="row request">
+      <span id="state" class="status"></span><span id="requestId"></span>
+      <button id="inspect" hidden>Jump to failure</button>
+    </div>
+  </section>
+  <aside class="ledger" aria-label="Processing status">
+      <div>Gateway outbox<strong id="ingressStatus"></strong></div>
+      <div>Delivery outbox<strong id="outboxStatus"></strong></div>
+      <div>Push<strong id="pushStatus"></strong></div>
+      <div>Email<strong id="emailStatus"></strong></div>
+  </aside>
+  <footer>
+    <div class="bounds">
+      <section class="info" aria-live="polite" aria-atomic="true">
+        <div>
+          <div class="eyebrow"><span id="step"></span><span id="phase"></span></div>
+          <h2 id="title"></h2>
+          <p id="caption"></p>
+        </div>
+        <div class="detail">
+          <header><canvas data-icon="code"></canvas><span id="detailTitle"></span></header>
+          <pre id="detailBody"></pre>
+        </div>
+      </section>
+      <div class="player">
+        <div class="row controls">
+          <button id="restart" aria-label="Replay" title="Replay"><canvas data-icon="restart"></canvas></button>
+          <button id="prev" aria-label="Previous step" title="Previous step (←)"><canvas data-icon="prev"></canvas></button>
+          <button id="play" class="primary" title="Pause (Space)"><canvas data-icon="pause"></canvas></button>
+          <button id="next" aria-label="Next step" title="Next step (→)"><canvas data-icon="next"></canvas></button>
+        </div>
+        <div id="track"><input id="scrub" type="range" min="0" value="0" step="0.001" aria-label="Flow timeline"></div>
+        <span id="elapsed"></span>
+        <div class="select">
+          <select id="speed" aria-label="Playback speed">
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="1.5">1.5×</option>
+            <option value="2">2×</option>
+          </select>
+          <canvas data-icon="down"></canvas>
+        </div>
+      </div>
+    </div>
+  </footer>
+</main>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <header><h2 id="guideTitle">Who retries the request?</h2><form method="dialog"><button>Close</button></form></header>
+  <h3>1. The gateway persists the request</h3>
+  <p>Authenticate the caller and store the original identity, idempotency key, payload and fingerprint in <code>gateway.outbox_events</code>. Enforce uniqueness per caller and key. Return <strong>202 + request ID</strong> after commit. Before that receipt, the caller retries the same request on transient errors. A changed payload under the same key gets 409.</p>
+  <h3>2. The gateway publisher waits for Go’s ACK</h3>
+  <p>Claim due rows with a short lease. Commit the claim before sending HTTP. Reuse the exact payload, caller identity and key. Reclaim expired leases after a crash.</p>
+  <table aria-label="Gateway publisher response handling">
+    <tr><th>202 + valid notification ID</th><td>Save the ID and mark the claimed gateway row acknowledged atomically. Only the current lease owner may close it.</td></tr>
+    <tr><th>No valid ACK, timeout, 429 or 5xx</th><td>Save the attempt count, error and next_attempt_at. Retry with the same key. Honor Retry-After as a minimum.</td></tr>
+    <tr><th>401</th><td>Refresh service credentials once. Flag persistent authentication failures for review.</td></tr>
+    <tr><th>400, 403, 409</th><td>Hold the request for review. Stop automatic retries.</td></tr>
+  </table>
+  <h3>Backoff in this simulation</h3>
+  <p>Start at 5 seconds, double after each failure and add jitter. Cap the local delay at 60 seconds. The example waits 6, 12, 23, 44 and 60 seconds, compressed for playback. After six failed attempts, retain the request, alert the team and replay manually with the original key.</p>
+  <h3>3. Go commits before acknowledging</h3>
+  <p>Enforce <code>UNIQUE (source_service, idempotency_key)</code>. Save the receipt, inbox entry, channel records and <code>notification.outbox_events</code> in one transaction. Replay a matching receipt on retry. Keep receipts throughout the retry and manual replay window.</p>
+  <h3>4. Delivery continues independently</h3>
+  <p>The notification publisher checks routing and RabbitMQ confirmation. The delivery worker saves each result or a durable retry before sending its own ACK to RabbitMQ. Skip completed channels. Reuse OneSignal’s delivery key. An uncertain SMTP submission may produce duplicate email.</p>
+  <h3>Shared PostgreSQL outage</h3>
+  <p>Both publishers pause database work. The gateway can recover requests committed before the outage. If the first write fails, the caller must retry. After an uncertain commit, replay with the same key to resolve the outcome.</p>
+</dialog>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const scene = el("scene");
+const ctx = scene.getContext("2d");
+const blue = "#285bee", ink = "#172541", green = "#008369";
+const tau = 2 * Math.PI;
+const clamp = n => Math.max(0, Math.min(1,n));
+const pad = n => String(n).padStart(2,"0");
+
+function icon(canvas, name) {
+  const size = name === "brand" ? 38 : name === "down" ? 14 : 19;
+  canvas.width = canvas.height = size*3;
+  canvas.style.width = canvas.style.height = size+"px";
+  const pen = canvas.getContext("2d");
+  pen.scale(size/8,size/8);
+  pen.lineJoin = pen.lineCap = "round";
+  pen.lineWidth = 2;
+  pen.strokeStyle = pen.fillStyle = canvas.closest(".primary") || name==="brand" ? "#fff" : ink;
+  if(name === "brand"){
+    pen.beginPath();
+    pen.roundRect(0,0,24,24,6);
+    pen.fillStyle = blue;
+    pen.fill();
+    pen.fillStyle = "#fff";
+  }
+  const paths = {
+    brand:"M4 11L20 4L14 20L11 14L17 7L9 13Z",
+    send:"M3 11L21 3L14 21L11 13ZM11 13L20 4",
+    pause:"M6 4H10V20H6ZM14 4H18V20H14Z",
+    play:"M6 3L21 12L6 21Z",
+    prev:"M5 5H7.5V19H5ZM19 5L8.5 12L19 19Z",
+    next:"M19 5H16.5V19H19ZM5 5L15.5 12L5 19Z",
+    restart:"M3 4V10H9M3.5 10A8.5 8.5 0 1 1 5 18",
+    down:"M5 9L12 16L19 9",
+    code:"M7 6L1 12L7 18M17 6L23 12L17 18M14 3L10 21"
+  };
+  const path = new Path2D(paths[name]);
+  if(["send","restart","down","code"].includes(name)) pen.stroke(path);
+  else pen.fill(path);
+}
+document.querySelectorAll("[data-icon]").forEach(c => icon(c,c.dataset.icon));
+
+const seconds = 3.8;
+let requestNumber = 1;
+let timeline = [];
+let position = 0;
+let playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+let lastIndex = -1;
+let lastFrame = 0;
+const hasPush = () => el("channels").value !== "email";
+const hasEmail = () => el("channels").value !== "push";
+
+// Each step carries a full snapshot so a replay or seek also restores failed jobs.
+function buildTimeline() {
+  const flow = [];
+  const scenario = el("scenario").value;
+  const id = "N-" + (1041 + requestNumber);
+  const key = "okr-" + requestNumber + "-123";
+  const channels = [hasPush() && "push", hasEmail() && "email"].filter(Boolean);
+  const subject = "New objective assigned";
+  const text = "Review your Q3 sales target.";
+  const pushKey = "550e8400-e29b-41d4-a716-" + String(requestNumber).padStart(12,"0");
+  const state = {
+    gateway:"Ready", relay:"Waiting", ingress:"Empty",
+    api:"Port 8001", db:"Shared database", publisher:"Waiting",
+    outbox:"Empty", queue:"0 queued", worker:"1 idle", user:"User 123",
+    push:hasPush()?"Waiting":"Skipped", mail:hasEmail()?"Waiting":"Skipped"
+  };
+  function add(key, phase, route, title, caption, label, body, changes={}) {
+    Object.assign(state,changes);
+    flow.push({key,phase,route:route.split(" "),title,caption,label,body,state:{...state}});
+  }
+  function fault(...args) { add("fault","Failure",...args) }
+  function recover(...args) { add("recovery","Recovery",...args) }
+
+  const header="Idempotency-Key: "+key;
+  const requestId="G-"+(7000+requestNumber);
+  const gatewayRecord="gateway.outbox_events · "+requestId;
+  const goReady={api:"Ready",publisher:"Waiting",worker:"1 idle"};
+  const goStopped={api:"Offline",publisher:"Offline",worker:"Offline"};
+
+  add("receive","Request","entry gateway","The gateway receives a notification",
+    "The gateway verifies the caller, validates the request and checks its rate limit. It uses the caller’s identity and request key to recognize retries.",
+    "Incoming REST request","POST /api/v1/notifications\nAuthorization: Bearer <service JWT>\n"+header,
+    {gateway:"Validating"});
+  if(scenario==="rateLimit"){
+    fault("gateway","The gateway rate-limits the request",
+      "The gateway returns 429 before accepting the request. No gateway job exists yet.",
+      "Gateway response","429 Too Many Requests\nRetry-After: 5\nStored requests: 0",{gateway:"429"});
+    recover("entry gateway","Receive the retry after the delay",
+      "The caller retries with the same key and body after the rate limit clears.",
+      "Incoming request","POST /api/v1/notifications\n"+header,{gateway:"Retry"});
+  }
+  if(scenario==="gatewayDB"){
+    fault("gateway db","The first write cannot start",
+      "The shared database is offline. The gateway has no durable copy, so it must withhold acceptance. No request goes to Go.",
+      "Gateway outbox","Connection refused\nGateway jobs: 0\nGo attempts: 0",{db:"Offline",relay:"Paused",publisher:"Paused"});
+    add("refused","Response","gateway","Return 503 before acceptance",
+      "The original caller retains the request until the gateway can commit it. If the commit result is uncertain, the same key resolves a replay safely.",
+      "Gateway response","503 Service Unavailable\nRetry-After: 5\n"+header,{gateway:"503"});
+    recover("entry gateway","Retry when storage is available",
+      "The original request arrives again. PostgreSQL has recovered, so the gateway can check the key and persist the job.",
+      "Same logical request","Caller: OKR\n"+header,{db:"Available",relay:"Waiting",publisher:"Waiting",gateway:"Retry"});
+  }
+  if(scenario==="conflict"){
+    fault("gateway db","The key belongs to another payload",
+      "The gateway finds a different request fingerprint under the same caller and key. It preserves the original row.",
+      "Gateway uniqueness check",header+"\nPayload mismatch\nNew jobs: 0",{db:"Key conflict"});
+    recover("db gateway","Reject the conflicting request",
+      "Return 409 for the changed payload. The Go API enforces the same rule if a conflict reaches it.",
+      "Gateway response","409 Conflict\nNo new notification\nAutomatic retries: stopped",{gateway:"409 Conflict"});
+    return flow;
+  }
+  add("gatewayCommit","Gateway outbox","gateway db","Save the request before forwarding",
+    "The gateway commits the payload, verified caller, key and fingerprint in its own outbox. A matching replay reuses the saved request ID.",
+    "Transaction 1 · gateway","COMMIT · "+gatewayRecord+"\n"+header+"\nState: pending",
+    {db:"Request saved",ingress:"Pending"});
+  add("gatewayReceipt","Gateway outbox","db gateway","Acknowledge storage to the caller",
+    "The caller gets a gateway tracking ID. The gateway now owns retries until the Go API acknowledges its own commit.",
+    "Gateway → caller","202 Accepted · request_id: "+requestId+"\nGateway outbox: pending\nGo receipt: awaiting response",
+    {gateway:"202 · stored"});
+  if(scenario==="gatewayCrash"){
+    fault("gateway","The gateway stops before forwarding",
+      "The gateway process and its publisher stop. PostgreSQL retains the committed request and its original key.",
+      "Gateway process stopped",gatewayRecord+"\nState: pending\nGo attempts: 0",
+      {gateway:"Offline",relay:"Offline"});
+    recover("db relay","Recover pending gateway jobs",
+      "On restart the publisher scans for due jobs and expired leases. It resumes from the stored request.",
+      "Restart scan",gatewayRecord+"\nPending requests: 1",{gateway:"Ready",relay:"Scanning"});
+  }
+  add("gatewayClaim","Gateway outbox","db relay","Claim the next gateway request",
+    "The gateway publisher polls due rows. It commits a short lease before making the HTTP call. An expired lease lets another process resume the job.",
+    "Publisher claim",gatewayRecord+"\nFOR UPDATE SKIP LOCKED\nAttempt 1 · lease acquired",
+    {relay:"Attempt 1",ingress:"In flight"});
+  add("route","Request","relay api","Forward the stored request to Go",
+    "The gateway publisher authenticates the call and forwards the original caller identity, unchanged payload and request key.",
+    "POST /api/v1/notifications",header+"\nuser_id: 123 · channels: "+channels.join(", ")+"\nsubject: "+subject);
+  add("validate","Request","api","Validate the notification",
+    "Go checks the caller, recipient and channels. A unique caller and key pair protects concurrent retries. Go compares fingerprints before reusing a receipt.",
+    "Validation","Caller: OKR · authorized\n"+(hasEmail()?"Email: alex@example.com\n":"")+"Recipient: user 123 · valid",{api:"Validated"});
+
+  // Backoff uses simulated time. Use fixed jitter samples so seeking and replay agree.
+  function retryGateway(attempt,reason,retryAfter=0){
+    const base=Math.min(60,5*2**(attempt-1));
+    const jitter=[1,2,3,4,5][attempt-1];
+    const seconds=Math.max(retryAfter,Math.min(60,base+jitter));
+    const delay=seconds+"s";
+    add("backoff","Retry","relay db","Save a retry for "+delay+" later",
+      "The publisher stores the attempt count and next_attempt_at, then releases its claim. The request stays pending without blocking other jobs.",
+      "Exponential backoff · time compressed",reason+"\nBase "+base+"s + jitter "+jitter+"s"+(retryAfter?" · Retry-After "+retryAfter+"s":"")+"\nAttempt "+(attempt+1)+" due in "+delay,
+      {relay:"Wait "+delay,ingress:"Due in "+delay});
+    flow.at(-1).waitSeconds=seconds;
+    recover("db relay","Claim attempt "+(attempt+1)+" after "+delay,
+      "The gateway publisher reclaims the due row. The body, original caller and idempotency key stay the same on every attempt.",
+      "Gateway retry",gatewayRecord+"\n"+header+"\nAttempt "+(attempt+1)+" · lease acquired",
+      {relay:"Attempt "+(attempt+1),ingress:"In flight"});
+  }
+  if(scenario==="goRate"){
+    fault("api relay","Go asks the publisher to slow down",
+      "The Go API returns 429 before starting the transaction. Retry-After is longer than the local delay, so the gateway waits the full 15 seconds.",
+      "Go → gateway publisher","429 Too Many Requests\nRetry-After: 15\nNo notification committed",{relay:"No ACK",api:"429"});
+    retryGateway(1,"HTTP 429",15);
+    recover("relay api","Retry after the server’s delay",
+      "The gateway publisher resends the original payload and key. The API can process it now.",
+      "HTTP retry",header+"\nAttempt 2 · authenticated",{api:"Validated"});
+  }
+  if(scenario==="dbDown"){
+    fault("api db","PostgreSQL goes offline after intake",
+      "The gateway row is already durable. Go cannot start the notification transaction. Both publishers lose database access.",
+      "Shared database outage","Gateway job: retained\nGo transaction: not started\nDelivery jobs: 0",
+      {db:"Offline",publisher:"Paused",ingress:"Retained"});
+    add("unavailable","Response","api relay","Return 503 to the gateway publisher",
+      "While PostgreSQL is offline, the publisher cannot store a retry time. The original row remains recoverable when its lease expires.",
+      "Go → gateway publisher","503 Service Unavailable\nRetry-After: 5\nGo ACK: missing",
+      {relay:"Paused",api:"503"});
+    recover("db relay","Reclaim the gateway job after recovery",
+      "After the database recovers and the lease and retry delay pass, the publisher reclaims the original request.",
+      "Recovery scan",gatewayRecord+"\n"+header+"\nAttempt 2 · expired claim",
+      {db:"Available",publisher:"Waiting",relay:"Attempt 2",ingress:"In flight"});
+    recover("relay api","Send the same request again",
+      "The Go API validates the original body and key before trying the transaction again.",
+      "Go API available","POST /api/v1/notifications\n"+header,{api:"Validated"});
+  }
+  add("dedupe","Persistence","api db","Reserve the notification key",
+    "Go starts a separate transaction in the notification schema. A duplicate with a matching fingerprint returns the original notification ID.",
+    "Transaction 2 · notification","UNIQUE (source_service, idempotency_key)\n"+header+"\nTransaction: open");
+  if(scenario==="beforeCommit"||scenario==="gatewayLimit"){
+    fault("db api","Go crashes before COMMIT",
+      "PostgreSQL rolls back the unfinished notification transaction. The independently committed gateway request survives. No delivery job exists yet.",
+      "Connection closed","Go transaction: rolled back\nGo ACK: missing\nDelivery jobs: 0",goStopped);
+    const limit=scenario==="gatewayLimit";
+    const attempts=limit?6:4;
+    for(let attempt=1;attempt<attempts;attempt++){
+      retryGateway(attempt,attempt===1?"No response from Go":"Go still unavailable");
+      if(attempt+1<attempts||limit){
+        fault("relay api","Attempt "+(attempt+1)+" cannot reach Go",
+          "The gateway publisher sees a connection failure. Only the gateway outbox has a committed request.",
+          "No acknowledgement","Connection refused\n"+header+"\nDelivery jobs: 0",{relay:"No ACK"});
+      }
+    }
+    if(limit){
+      add("held","Review","relay db","Keep the request for operator review",
+        "Six attempts failed. Stop automatic retries and alert the team. The saved payload and key remain available for a controlled replay after Go recovers.",
+        "Gateway outbox · retained",gatewayRecord+"\nState: review · no Go ACK\nManual replay: reuse original key",
+        {ingress:"Review",relay:"Stopped",db:"Job retained"});
+      return flow;
+    }
+    recover("relay api db","Go recovers on attempt four",
+      "The original transaction rolled back. Go can now reserve the same key and create the notification once.",
+      "Request replay",header+"\nOriginal receipt: absent\nTransaction: open",goReady);
+  }
+
+  const uncertain=scenario==="commitSaved"||scenario==="commitRolledBack";
+  if(uncertain){
+    fault("db api","The connection drops during COMMIT",
+      "The Go API cannot tell whether the transaction committed. It withholds the notification receipt.",
+      "Database reply lost","COMMIT sent · outcome unknown\nReceipt: unconfirmed\n"+header,
+      {db:"Unknown",api:"Uncertain",outbox:"Unknown"});
+    add("unknown","Response","api relay","Keep the gateway request open",
+      "Go returns 503. The gateway still owns the saved request and waits before replaying it.",
+      "Go → gateway publisher","503 Service Unavailable\nCommit outcome: unknown\n"+header,{relay:"No ACK"});
+    retryGateway(1,"HTTP 503");
+    recover("relay api db","Resolve the original transaction",
+      "Go retries the unique insert. If the first transaction is still open, PostgreSQL resolves the conflict when it ends.",
+      "Request replay","Caller: OKR\n"+header+"\nCompare payload fingerprint",{api:"Checking"});
+    if(scenario==="commitRolledBack"){
+      recover("db","The first transaction rolled back",
+        "No committed key exists. Attempt two can reserve it and write the notification once.",
+        "Database outcome","Original receipt: absent\nNew transaction: open\nDelivery jobs: 0",
+        {db:"Available",outbox:"Empty"});
+    }
+  }
+  const saved=scenario==="commitSaved";
+  add("commit","Persistence","db",saved?"The first transaction committed":"Commit the notification and delivery job",
+    saved?"The unique key and fingerprint match. Read the original notification ID and reuse the saved delivery job.":
+    "Go commits the receipt, inbox entry, channel records and delivery outbox row together. The delivery publisher can start immediately after this commit.",
+    saved?"Recovered receipt":"Transaction 2 · committed",id+" · 1 notification\nChannel records: "+channels.length+"\nnotification.outbox_events: 1",
+    {db:"1 saved",outbox:"Pending",push:hasPush()?"Pending":"Skipped",mail:hasEmail()?"Pending":"Skipped"});
+  const stopped=scenario==="apiCrash";
+  if(stopped||scenario==="lostResponse"){
+    fault("db api",stopped?"Go crashes after COMMIT":"The HTTP acknowledgement is lost",
+      "The receipt and delivery job are durable, but the gateway publisher has no confirmation. It must keep the gateway row open.",
+      "Go receipt saved","Notification: "+id+"\nDelivery jobs: 1\nGo ACK: missing",
+      {...(stopped?goStopped:{api:"Committed"}),relay:"No ACK"});
+    retryGateway(1,stopped?"Connection reset":"HTTP timeout");
+    recover("relay api db","Read the existing notification",
+      "The original key and fingerprint match. The API reuses the stored notification ID and skips the second insert.",
+      "Matching receipt","Original ID: "+id+"\nNotifications: 1 · jobs: 1\n"+header,goReady);
+  }
+  function acknowledge(){
+    add("accepted","HTTP ACK","db api relay","Go acknowledges the committed request",
+      "Go returns 202 and a notification ID to the gateway publisher. This acknowledges durable acceptance. Delivery can still be pending.",
+      "Go → gateway publisher","202 Accepted · notification_id: "+id+"\nGateway request: "+requestId+"\nReceipt verified",
+      {relay:"ACK received",api:"Ready"});
+  }
+  acknowledge();
+  if(scenario==="gatewayAck"){
+    fault("relay","The gateway stops before saving the ACK",
+      "The gateway received the Go receipt but crashed before closing its outbox row. The unfinished claim remains in PostgreSQL.",
+      "Gateway process stopped","Go receipt: "+id+"\nGateway row: in flight\nClaim expires after restart",
+      {gateway:"Offline",relay:"Offline"});
+    recover("db relay api db","Replay after the lease expires",
+      "The gateway publisher resumes with the same key. Go returns its existing receipt even if a delivery worker already ran.",
+      "Matching request","Lease reclaimed · attempt 2\n"+header+"\nNew delivery jobs: 0",
+      {gateway:"Ready",relay:"Attempt 2"});
+    acknowledge();
+  }
+  add("gatewayDone","Gateway outbox","relay db","Save the ACK and stop HTTP retries",
+    "The gateway publisher stores the notification ID and completes the claimed row in one write. The delivery outbox now tracks the remaining work.",
+    "Gateway transaction",requestId+" → "+id+"\nState: acknowledged\nFurther HTTP retries: 0",
+    {ingress:"Acknowledged",relay:"Idle",gateway:"Accepted"});
+  if(scenario==="crash"){
+    fault("api","Go stops before publishing",
+      "The API, publisher and worker share one process. Requests pause until it restarts. The pending job survives in shared PostgreSQL.",
+      "Process stopped","Outbox: pending\nPublished: 0\nRecovery: restart Go",{api:"Offline",publisher:"Offline",worker:"Offline"});
+    recover("db publisher","Restart and scan the outbox",
+      "The publisher checks for pending jobs at startup and at regular intervals. Expired publishing claims can also be reclaimed.",
+      "Recovery scan","Found: "+id+"\nPending: 1 · queued: 0",{api:"Ready",publisher:"Scanning",worker:"1 idle"});
+  }
+  add("claim","Outbox","db publisher","Claim the pending job",
+    "A publisher in the same Go application claims a due outbox row with a short lease. A second publisher skips the claimed row.",
+    "Outbox publisher","Event: "+id+" / 1\nFOR UPDATE SKIP LOCKED\nClaim expires if the publisher stops",{outbox:"Claimed",publisher:"Publishing"});
+  if(scenario==="broker"||scenario==="routing"){
+    const down=scenario==="broker";
+    fault("publisher queue",down?"RabbitMQ is offline":"RabbitMQ returns the job",
+      down?"The broker connection fails. The inbox is still available and the outbox keeps the job.":"The target queue is missing. Mandatory publishing returns the unroutable message. A broker confirm alone cannot prove routing.",
+      "Publish failure",down?"Connection refused\nReady: 0":"basic.return · NO_ROUTE\nPublisher confirm: ACK\nReady: 0",
+      {queue:down?"Offline":"No route",publisher:"Retry due",outbox:"Pending"});
+    recover("publisher db","Keep the job and retry with backoff",
+      "The publisher records the next attempt with jitter. It alerts on a growing backlog and retries once the connection and queue are ready.",
+      "Outbox retry","Published: false\nConnection and route restored\nRetry: same event ID",
+      {publisher:"Retrying",queue:"0 queued"});
+  }
+  function publish(retry=false){
+    const duplicate=scenario==="confirmLost";
+    add("publish","Outbox","db publisher queue",retry?"Publish the due retry":"Publish to one durable queue",
+      "The publisher sends a persistent message with a stable event ID and mandatory routing. The worker will read channel details from PostgreSQL.",
+      "notification.queue","Notification: "+id+"\nEvent: "+id+(retry?" / 2":" / 1")+"\nWaiting for confirmation",
+      {queue:"1 queued",publisher:"Publishing",outbox:"Claimed"});
+    if(duplicate){
+      fault("queue publisher","The publish confirmation is lost",
+        "RabbitMQ stored the job. The publisher cannot prove it, so the outbox row remains eligible for another attempt.",
+        "Unknown publish result","Ready: 1\nConfirmation: timeout\nOutbox: pending",{outbox:"Pending",publisher:"Timeout"});
+      recover("db publisher queue","Republish with the same event ID",
+        "After the lease expires, the publisher sends the same event again. Both copies now refer to one set of delivery records.",
+        "Duplicate publication","Event: "+id+" / 1\nReady: 2 · unique jobs: 1",{queue:"2 queued",publisher:"Retrying"});
+    }
+    add("confirm","Outbox","queue publisher db","Record confirmed publication",
+      "The publisher checks that the message was routed and confirmed. Only then does it mark the claimed outbox row as published.",
+      "Publisher confirmation","Returned: no · confirmed: yes\nOutbox: published\nReady: "+(duplicate?2:1),
+      {publisher:"Waiting",outbox:"Published"});
+  }
+  publish();
+  const duplicate=scenario==="confirmLost";
+  const busy={worker:"1 busy",queue:duplicate?"1 ready + 1 busy":"1 in flight"};
+  const idle={worker:"1 idle",queue:"0 queued"};
+  add("consume","Worker","queue worker","One worker receives the job",
+    "A background goroutine consumes one message at a time with manual acknowledgements. RabbitMQ retains responsibility until the worker acknowledges.",
+    "Consumer state","Prefetch: 1 · auto-ACK: off\nReady: "+(duplicate?1:0)+" · unacknowledged: 1",busy);
+  if(scenario==="malformed"){
+    fault("worker","Stop an invalid job before delivery",
+      "The event ID is intact, but the worker cannot decode the payload version. Blind requeueing would block healthy jobs.",
+      "Message validation","Unsupported schema version\nProvider calls: 0\nConsumer ACK: pending",{worker:"Invalid job"});
+    recover("worker db","Quarantine the message",
+      "Commit a quarantine record in PostgreSQL keyed by event ID. Alert the operator. If this write fails, withhold the acknowledgement.",
+      "Quarantine","Saved event ID: "+id+" / 1\nReason: unsupported version\nReplay: manual",{worker:"1 busy",db:"Quarantined"});
+    add("quarantineAck","Worker","db worker queue","Release the queue",
+      "The original job is now safe for investigation. Acknowledge it so the next message can run.",
+      "Consumer acknowledgement","basic.ack · quarantined job\nReady: 0",idle);
+    recover("db","Replay after an operator fixes the payload",
+      "An operator checks the original notification and schedules one corrected job. The channel records and provider keys stay the same.",
+      "Manual recovery","Schema: corrected\nNew outbox event: "+id+" / 2\nDelivery records: preserved",
+      {db:"1 saved",outbox:"Pending"});
+    publish(true);
+    recover("queue worker","Receive the corrected job",
+      "The corrected message passes validation. The worker can resume from the original channel records.",
+      "Redrive","Schema: supported\nReady: 0 · unacknowledged: 1",busy);
+  }
+  add("load","Worker","worker db worker","Claim each due channel before sending",
+    "The worker checks one unique delivery record per notification and channel. Only the current lease owner can update it. Completed channels are skipped.",
+    "Delivery records",id+" · user 123\n"+channels.map(ch=>ch+": pending").join("\n"));
+  function crashAfter(route,title,caption,body){
+    fault(route,title,caption,"Process stopped",body,
+      {api:"Offline",worker:"Offline",publisher:"Offline",queue:"1 queued"});
+    recover("queue worker db","Reclaim the unfinished delivery",
+      "Go restarts. RabbitMQ redelivers the unacknowledged job. The worker waits out the old lease and claims only unfinished work with a new token.",
+      "Redelivery","redelivered: true\nOld lease: expired\nStale writes: rejected",{...busy,api:"Ready",publisher:"Waiting"});
+  }
+  if(scenario==="lease"){
+    crashAfter("worker","The worker stops before sending",
+      "The process exits after claiming a delivery. When RabbitMQ detects the lost connection, the job returns to the queue.",
+      "Provider calls: 0\nClaim: active\nConsumer ACK: missing");
+  }
+  const failedChannel=hasEmail()?"mail":"push";
+  function handleProviderError(channel){
+    if(channel!==failedChannel)return false;
+    const isEmail=channel==="mail";
+    const provider=isEmail?"SMTP":"OneSignal";
+    if(scenario==="invalid"){
+      fault(channel+" worker db",provider+" rejects the destination",
+        "A permanent rejection is stored for this channel. The worker stops retrying it and preserves any other successful deliveries.",
+        "Terminal delivery",isEmail?"550 · mailbox unavailable\nEmail: failed":"No subscribed recipients\nPush: failed",
+        {[channel]:"Failed"});
+      return true;
+    }
+    if(scenario!=="retry"&&scenario!=="exhausted")return false;
+    fault(channel+" worker",provider+" asks us to try later",
+      "The provider has temporarily refused this send. The worker keeps the original job unacknowledged until the retry is safely scheduled.",
+      "Transient rejection",isEmail?"451 · temporary failure\nEmail: retryable":"429 · rate limited\nRespect Retry-After",
+      {[channel]:"Deferred"});
+    recover("worker db","Commit a delayed retry",
+      "Save the failed attempt and its next outbox job together. Use capped exponential backoff with jitter and honor the provider’s retry delay.",
+      "Retry transaction","Attempt: 1 of 6\nNext attempt: scheduled\nOther delivery results preserved",
+      {outbox:"Scheduled",[channel]:"Retry due"});
+    add("retryAck","Retry","db worker queue","Acknowledge the original job",
+      "PostgreSQL now holds the retry. The worker releases the first message so other jobs can proceed during the delay.",
+      "Consumer acknowledgement","basic.ack · original job\nReady: 0 · scheduled: 1",idle);
+    publish(true);
+    recover("queue worker db","Retry only the failed channel",
+      isEmail&&hasPush()?"The worker sees the saved OneSignal result and skips push. Only email is due.":"The worker claims the due channel again. Its provider key stays the same across attempts.",
+      "Retry delivery","Attempt: 2 of 6\nChannel: "+provider+"\nRetry due now",busy);
+    if(scenario==="exhausted"){
+      fault("worker "+channel+" worker db","Stop after the retry limit",
+        "Attempts 2 through 6 also fail. Store the final error, alert the operator and keep this delivery for deliberate replay. The queue can move on.",
+        "Attempts 2–6 · time compressed","Final state: failed\nScheduled retries: 0\nOperator review required",
+        {[channel]:"Failed"});
+      return true;
+    }
+    recover("worker "+channel,"The provider recovers",
+      "The second attempt succeeds. The worker can now store the provider’s acceptance.",
+      "Retry accepted","Attempt: 2 of 6\nProvider: "+provider);
+    return false;
+  }
+  if(hasPush()){
+    add("push","Push delivery","worker push","Send a push with a stable key",
+      "The signed-in user linked a subscribed device to user 123. The worker uses a saved UUID for this delivery on every OneSignal attempt.",
+      "OneSignal request","external_id: 123\nidempotency_key:\n"+pushKey,{push:"Sending"});
+    if(scenario==="pushCrash"){
+      crashAfter("push worker","Go stops after OneSignal accepts",
+        "The provider created a message, but the worker died before saving its response. The database still shows an unfinished push.",
+        "Provider: accepted\nPostgreSQL: processing\nConsumer ACK: missing");
+      recover("worker push","Reuse the original OneSignal key",
+        "Within its 30-day window OneSignal returns the original result. A retry outside that window requires review.",
+        "Same idempotency key",pushKey+"\nProvider messages: 1");
+    }
+    if(!handleProviderError("push")){
+      add("pushOK","Push delivery","push worker db","Save OneSignal’s response",
+        "The worker records the provider message ID immediately. The device can receive the push later.",
+        "Provider acceptance","OneSignal: accepted\nMessage: push-"+id+"\nReceipt: pending",{push:"Accepted"});
+    }
+  }
+  if(hasEmail()){
+    add("email","Email delivery","worker mail","Submit the email to SMTP",
+      "The worker sends the caller’s subject and body to the recipient’s email address through the configured SMTP relay.",
+      "Outgoing email","To: alex@example.com\nSubject: "+subject+"\n"+text,{mail:"Sending"});
+    if(scenario==="smtpCrash"){
+      crashAfter("mail worker","Go stops after SMTP accepts",
+        "The relay accepted the email. Go stopped before recording the result. A new worker cannot tell whether the relay accepted it.",
+        "Relay: 250 OK\nPostgreSQL: processing\nConsumer ACK: missing");
+      recover("worker mail","Retry with a possible duplicate",
+        "This simulation favors delivery. SMTP can accept a second copy, even with the same Message-ID. Record the uncertainty for review.",
+        "SMTP retry","Same Message-ID\nSubmissions: 2\nDuplicate possible",{mail:"Uncertain"});
+    }
+    if(!handleProviderError("mail")){
+      add("mailOK","Email delivery","mail worker db","Save the email result",
+        "SMTP has accepted responsibility for delivery. The worker records this result before acknowledging RabbitMQ.",
+        "SMTP response","250 OK · queued for delivery\nNotification: "+id+"\nEmail: accepted",{mail:"Accepted"});
+    }
+  }
+  const pushAccepted=state.push==="Accepted",mailAccepted=state.mail==="Accepted";
+  const failed=state.push==="Failed"||state.mail==="Failed";
+  if(scenario==="ackLost"){
+    fault("worker","Go stops before acknowledging",
+      "Every provider result was saved. RabbitMQ sees a closed connection and requeues the unacknowledged message.",
+      "Consumer disconnected","Delivery records: committed\nConsumer ACK: missing",{worker:"Offline",publisher:"Offline",api:"Offline",queue:"1 queued"});
+    recover("queue worker db","Skip completed channels on restart",
+      "The restarted worker checks durable delivery records. All channels are complete, so it can acknowledge without contacting either provider again.",
+      "Redelivered job","Unfinished channels: 0\nAdditional provider calls: 0",{...busy,api:"Ready",publisher:"Waiting"});
+  }
+  add("ack","Worker","db worker queue","Acknowledge the processed job",
+    failed?"The worker has committed the final failure and any successful results. Acknowledging ends queue retries for this job.":"Every selected channel has a saved result. The worker acknowledges this message and becomes available again.",
+    "Consumer acknowledgement","basic.ack · "+id+"\nReady: "+(duplicate?1:0)+" · unacknowledged: 0",
+    {...idle,queue:duplicate?"1 queued":"0 queued"});
+  if(duplicate){
+    recover("queue worker db","Detect the duplicate job",
+      "The second copy refers to the same notification. The worker finds no pending deliveries and avoids a second send.",
+      "Duplicate check","Delivery records: complete\nAdditional provider calls: 0",{worker:"1 busy",queue:"1 in flight"});
+    recover("db worker queue","Acknowledge the duplicate",
+      "Both RabbitMQ messages are now resolved. The inbox contains a single notification.",
+      "Consumer acknowledgement","basic.ack · duplicate\nReady: 0 · unacknowledged: 0",idle);
+  }
+  if(pushAccepted)add("device","Recipient","push user","The push appears on the device",
+    "In this example, OneSignal reaches the subscribed device. The saved inbox entry is still unread.",
+    "Push notification",subject+"\n"+text+"\nOpen objective →",{push:"Delivered",user:"Received"});
+  if(mailAccepted)add("mailbox","Recipient","mail user","The email reaches the inbox",
+    scenario==="smtpCrash"?"The mailbox receives the email. A second copy may also arrive because both submissions were accepted.":"The receiving mail server places the message in the user’s mailbox. Provider delivery timing can vary independently of the worker.",
+    "Recipient mailbox",subject+"\n"+text+"\nTo: alex@example.com",{mail:scenario==="smtpCrash"?"Duplicate risk":"Delivered",user:"Received"});
+  add("inbox","Inbox","user gateway api db","Open the notification inbox",
+    "The saved inbox is available even if a channel failed. Go uses the signed-in user’s identity to fetch only their notifications.",
+    "Authenticated request","GET /api/v1/notifications\nUser JWT: subject 123\nQuery: user 123 · newest first",{gateway:"Inbox REST",api:"Inbox API"});
+  add("list","Inbox","db api gateway user","Show the unread notification",
+    "PostgreSQL returns the saved notification. Go sends the inbox through the gateway and the dashboard displays an unread badge.",
+    "Inbox response","200 OK · 1 unread\n"+id+" · "+subject+"\nread_at: null",{user:"1 unread"});
+  add("read","Inbox","user gateway api db","Mark the notification as read",
+    "Go checks ownership and sets the read timestamp. Opening the notification again preserves the original timestamp.",
+    "Update request","PATCH /api/v1/notifications/"+id+"/read\nUser: 123\nread_at: saved",{db:"Read saved"});
+  const outcome=failed?"One channel needs review. The saved notification remains available in the dashboard.":
+    scenario==="smtpCrash"?"The dashboard shows one record. SMTP may have delivered two copies of the email.":
+    "The dashboard clears the unread badge. PostgreSQL keeps the notification and the worker is ready for another job.";
+  add("done","Complete","db api gateway user","The inbox is up to date",outcome,
+    "Final state","200 OK · 0 unread\n"+id+" · read\nReady: 0 · worker: idle",{user:"Read"});
+  return flow;
+}
+
+// Draw the components in a local 100-unit coordinate system.
+function path(points,fill,stroke,width=1) {
+  ctx.beginPath();
+  for(const [x,y] of points) ctx.lineTo(x,y);
+  if(fill){ctx.closePath();ctx.fillStyle=fill;ctx.fill()}
+  if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke()}
+}
+function box(x,y,w,h,r,fill) {
+  ctx.beginPath();ctx.roundRect(x,y,w,h,r);
+  ctx.fillStyle=fill;ctx.fill();
+}
+function oval(x,y,w,h,fill,stroke,width=1){
+  ctx.beginPath();ctx.ellipse(x,y,w,h,0,0,tau);
+  if(fill){ctx.fillStyle=fill;ctx.fill()}
+  if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke()}
+}
+function shade(x,y,endX,endY,...colors){
+  const gradient=ctx.createLinearGradient(x,y,endX,endY);
+  colors.forEach((color,i)=>gradient.addColorStop(i/(colors.length-1),color));
+  return gradient;
+}
+function textAt(str,x,y,size,color,weight=500){
+  ctx.font=weight+" "+size+"px 'Segoe UI', Arial, sans-serif";
+  ctx.fillStyle=color;
+  ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(str,x,y);
+}
+function slab(y,top,left,right,h=12,w=46){
+  const tip=w*.445;
+  ctx.save();
+  ctx.translate(0,y);
+  ctx.lineJoin="round";
+  path([[-w,0],[0,tip],[0,tip+h],[-w,h]],left,left,2.7);
+  path([[0,tip],[w,0],[w,h],[0,tip+h]],right,right,2.7);
+  path([[0,-tip],[w,0],[0,tip],[-w,0]],top,top,2.7);
+  path([[-w+1,1],[0,tip+1],[w-1,1]],null,"#ffffff59",1.3);
+  ctx.restore();
+}
+function gateway(){
+  for(const y of [4,-12,-28]){
+    slab(y,shade(-22,-13,23,18,"#a9d8ff","#5e9eff"),"#3068db","#1745b4",12,43);
+    ctx.save();
+    ctx.transform(1,.445,0,1,-42,y+2);
+    box(5,3,16,3.2,1.5,"#133c9b");
+    for(let i=0;i<3;i++) oval(27+i*4,4.4,1.3,1.65,i?"#b4eaff":"#59ffc5");
+    ctx.restore();
+  }
+  ctx.save();
+  ctx.transform(.86,.39,-.86,.39,0,-28);
+  path([[-16,-6],[15,-6],[9,-12],[15,-6],[9,0]],null,"#fff",4);
+  path([[16,6],[-15,6],[-9,12],[-15,6],[-9,0]],null,"#fff",4);
+  ctx.restore();
+}
+function tile(light,base,deep,drawFace) {
+  ctx.save();
+  ctx.translate(-6,4);
+  ctx.transform(1,.22,0,1,0,0);
+  for(let i=14;i>=0;i--){
+    box(-35+i,-35-i*.78,70,70,14, i===0 ? shade(-26,-35,22,34,light,base) : shade(0,-42,0,17,light,deep));
+  }
+  box(-31,-34,59,1,1,"#ffffff60");
+  drawFace();
+  ctx.restore();
+}
+function api(){
+  tile("#2accdf","#0098bd","#007897",()=>{
+    ctx.font="italic 900 33px Arial";ctx.fillStyle="white";
+    ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText("GO",4,1);
+    for(let i=0;i<3;i++)box(-30-i*1.2,-7+i*5,11-i,2,1,"#fff");
+  });
+}
+function queue(){
+  tile("#ffaf40","#f76b06","#c04900",()=>{
+    ctx.fillStyle="white";
+    box(-20,-24,9,28,1.5,"white");box(-4,-24,9,26,1.5,"white");
+    box(-20,-6,40,29,3,"white");box(5,1,8,8,1.5,"#ff8014");
+  });
+}
+function push(){
+  tile("#ff7879","#f63250","#b11639",()=>{
+    for(const r of [22,14,6])oval(0,0,r,r,r===6?"white":null,"white",3.7);
+  });
+}
+function gear(x,y,r,angle,base,light){
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.rotate(angle);
+  const teeth=[];
+  for(let i=0;i<8;i++){
+    for(const [offset,amount] of [[0,.76],[.14,.76],[.22,1],[.62,1],[.7,.76]]){
+      const radians=(i+offset)*tau/8;
+      teeth.push([Math.cos(radians)*r*amount,Math.sin(radians)*r*amount]);
+    }
+  }
+  path(teeth,shade(-r,-r,r,r,light,base),base,1.8);
+  oval(0,0,r*.49,r*.49,base);
+  oval(0,0,r*.37,r*.37,"#f9faff");
+  ctx.restore();
+}
+function worker(angle){
+  slab(8,"#d2c7ff","#9379f1","#6245c9",9,41);
+  gear(-9,-8,33,angle,"#5e43d6","#b5a3ff");
+  gear(23,12,19,-angle*1.5,"#4022a4","#9d84fe");
+}
+function db(){
+  for(const y of [10,-10,-30]){
+    const side=shade(-38,0,38,0,"#3364b4","#6ba7ed","#3873ce","#1b4da7");
+    box(-38,y,76,18,0,side);oval(0,y+17,38,13,side);
+    oval(0,y,38,13,shade(-14,y-12,8,y+12,"#b2e1ff","#71aff6"),"#d2eeff",1.2);
+    oval(24,y+16,2.5,2.5,"#8fffe4");
+  }
+}
+function mail(){
+  ctx.save();
+  ctx.transform(1,-.15,0,1,0,0);
+  for(let i=6;i>=0;i--)box(-39-i,-27-i,78,56,7,i?"#df8100":"#ffba29");
+  path([[-37,24],[0,-4],[37,24]],"#ffd55f");
+  path([[-38,-23],[0,9],[38,-23]],"#e59a11","#e59a11",4);
+  path([[-38,-23],[0,4],[38,-23]],"#ffeb99","#ffeb99",5);
+  ctx.restore();
+}
+function user(badge){
+  ctx.save();
+  ctx.transform(1,.12,0,1,0,-7);
+  path([[-12,22],[-16,41],[13,41],[9,22]],"#8398ba");
+  box(-24,39,43,5,2,"#60759b");
+  box(-47,-34,91,65,7,"#8fa6cb");
+  box(-50,-32,91,65,7,"#263d68");
+  box(-45,-27,81,53,4,shade(-25,-27,12,26,"#dcf7ff","#9cd7fb"));
+  oval(-6,-10,9,9,"#276ebd");
+  ctx.beginPath();ctx.arc(-6,16,15,Math.PI,tau);ctx.fillStyle="#276ebd";ctx.fill();
+  ctx.restore();
+  box(21,-5,29,49,6,"#183359");
+  box(24,-2,23,42,4,"#64d8cf");
+  box(30,-2,11,3,1.5,"#183359");
+  path([[30,20],[34,24],[41,14]],null,"white",2.5);
+  if(badge){
+    oval(38,-29,13,13,"#f4415d","#fff",2);
+    textAt("1",38,-30,15,"white",700);
+  }
+}
+function drawPublisher(light,base,deep){
+  tile(light,base,deep,()=>{
+    path([[-24,-3],[24,-22],[9,23],[0,7],[15,-13],[-5,4]],"white");
+    path([[0,11],[0,22],[5,16]],"#b2fce6");
+  });
+}
+function relay(){drawPublisher("#53c3fb","#1678cf","#184a95")}
+function publisher(){drawPublisher("#56dbbe","#08997a","#05715b")}
+const nodes={gateway,relay,api,db,publisher,queue,worker,push,mail,user};
+const names={gateway:"API Gateway",relay:"Gateway publisher",api:"Go API",queue:"RabbitMQ",worker:"Go worker",push:"OneSignal",mail:"SMTP",user:"Recipient",db:"Shared PostgreSQL",publisher:"Delivery publisher"};
+let width,height,scale,points,compact;
+let lines={};
+function layout(){
+  const ratio=Math.min(2,devicePixelRatio||1);
+  width=scene.clientWidth;height=scene.clientHeight;
+  scene.width=width*ratio;scene.height=height*ratio;
+  ctx.setTransform(ratio,0,0,ratio,0,0);
+  ctx.lineJoin=ctx.lineCap="round";
+  compact=width<=760;
+  scale=compact?Math.min(.54,width/820):Math.min(width/1500,height/520,1.28);
+  const span=Math.min(width,1750), vertical=Math.min(height,745);
+  const point=(x,y)=>[(width-span)/2+span*x,(height-vertical)/2+vertical*y];
+  points=compact?{
+    gateway:point(.167,.127),db:point(.835,.127),relay:point(.167,.327),api:point(.50,.327),
+    publisher:point(.835,.327),queue:point(.835,.525),worker:point(.5,.525),
+    push:point(.18,.706),mail:point(.82,.706),user:point(.5,.861)
+  }:{
+    gateway:point(.087,.303),relay:point(.087,.727),api:point(.248,.727),db:point(.41,.303),
+    publisher:point(.41,.727),queue:point(.577,.727),worker:point(.577,.303),
+    push:point(.744,.18),mail:point(.744,.674),user:point(.913,.398)
+  };
+  lines={};
+  connect("gateway","db");connect("db","relay");connect("relay","api");connect("api","db");
+  connect("db","publisher");connect("publisher","queue");connect("queue","worker");
+  connect("gateway","api");
+  if(compact){
+    const [x,y]=points.worker;
+    storeLine("worker","db",[points.worker,[x+width*.154,y-48],[x+width*.154,points.db[1]+40],points.db]);
+  }else connect("worker","db");
+  connect("worker","push");connect("worker","mail");
+  connect("push","user");connect("mail","user");
+  // A dedicated outer route carries the dashboard's REST calls via the gateway.
+  const [ux,uy]=points.user,[gx,gy]=points.gateway;
+  points.entry=[-16,gy];
+  connect("entry","gateway");
+  const outer=compact?[[ux,uy],[width*.028,uy],[width*.028,gy],[gx,gy]]:
+    [[ux,uy],[ux,12],[width*.49,12],[width*.49,54],[gx,54],[gx,gy]];
+  storeLine("user","gateway",outer);
+  render();
+}
+function storeLine(a,b,points){
+  const lengths=[0];
+  for(let i=1;i<points.length;i++){
+    const [x,y]=points[i], [prevX,prevY]=points[i-1];
+    lengths.push(lengths.at(-1)+Math.hypot(x-prevX,y-prevY));
+  }
+  lines[a+"-"+b]={a,b,points,lengths,total:lengths.at(-1)};
+}
+function connect(a,b){
+  const [x,y]=points[a],[u,v]=points[b], path=[];
+  for(let i=0;i<=60;i++){
+    const t=i/60, s=t*t*(3-2*t);
+    path.push([x+(u-x)*t,y+(v-y)*s]);
+  }
+  storeLine(a,b,path);
+}
+function onLine(line,fraction){
+  const dist=clamp(fraction)*line.total;
+  let i=1;
+  while(i<line.lengths.length-1 && line.lengths[i]<dist)i++;
+  const k=(dist-line.lengths[i-1])/(line.lengths[i]-line.lengths[i-1]);
+  const [x,y]=line.points[i-1],[u,v]=line.points[i];
+  return [x+(u-x)*k,y+(v-y)*k];
+}
+
+function drawLink(line, color, weight, reverse=false){
+  path(line.points,null,color,weight);
+  const f=reverse ? .47 : .53;
+  const [x,y]=onLine(line,f), [u,v]=onLine(line,f+(reverse?-.01:.01));
+  ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(v-y,u-x));
+  const radius=compact?4:5;
+  path([[-radius,-radius],[1,0],[-radius,radius]],null,color,weight);
+  ctx.restore();
+}
+function packet(line,fraction,reverse,color){
+  const direction=reverse?-1:1;
+  const t=reverse?1-fraction:fraction;
+  const radius=compact?5:7;
+  for(let i=15;i>0;i--){
+    const [x,y]=onLine(line,t-direction*i*2/line.total);
+    oval(x,y,radius-i*.26,radius-i*.26,color+"33");
+  }
+  const [x,y]=onLine(line,t);
+  oval(x,y,radius*1.75,radius*1.75,color+"24");
+  oval(x,y,radius,radius,color,"white",2);
+}
+function stateFor(index, time=1) {
+  return timeline[time<.64 && index>0 ? index-1 : index].state;
+}
+function updateLedger(status){
+  for(const key of ["ingress","outbox","push","mail"]){
+    const target=el(key==="mail"?"emailStatus":key+"Status");
+    const value=status[key];
+    if(target.textContent===value)continue;
+    target.textContent=value;
+    target.dataset.tone=["Acknowledged","Published","Delivered","Accepted"].includes(value)?"ok":
+      ["Failed","Unknown","Review","Uncertain","Duplicate risk","Retry due","Deferred"].includes(value)?"warning":"";
+  }
+}
+const indexNow=()=>Math.min(Math.floor(position),timeline.length-1);
+function drawScene(){
+  ctx.clearRect(0,0,width,height);
+  const index=indexNow(), step=timeline[index], route=step.route;
+  const time=position-index;
+  const progress=clamp((time-.06)/.82)*(route.length-1);
+  const leg=Math.max(0,Math.min(route.length-2,Math.floor(progress)));
+  const from=route[leg],to=route[leg+1];
+  const fraction=progress-leg;
+  const current=from==="entry" || (to && fraction>.52) ? to : from;
+  const status={...stateFor(index,time)};
+  if(step.waitSeconds){
+    const remaining=Math.ceil(step.waitSeconds*(1-time));
+    status.relay=remaining+"s left";
+    status.ingress="Retry in "+remaining+"s";
+  }
+  const accent=step.waitSeconds?"#b35a00":step.key==="fault"?"#c94517":step.key==="recovery"?green:blue;
+  updateLedger(status);
+  const skipped=id=>id==="push"&&!hasPush()||id==="mail"&&!hasEmail();
+  const activeLines=[];
+  for(let i=0;i<route.length-1;i++){
+    const a=route[i],b=route[i+1];
+    const line=lines[a+"-"+b]||lines[b+"-"+a];
+    activeLines.push({line,reverse:line.a!==a});
+  }
+  for(const line of Object.values(lines)){
+    // Dashboard reads go directly to the API, bypassing the gateway outbox.
+    if(line.a==="gateway"&&line.b==="api"&&!route.includes("user"))continue;
+    if(line.a==="entry"&&!route.includes("entry"))continue;
+    if(line.a==="user"&&!route.includes("user"))continue;
+    if(line.a==="user"&&!route.includes("gateway"))continue;
+    const faded=skipped(line.a)||skipped(line.b);
+    if(faded)ctx.setLineDash([3,6]);
+    const active=activeLines.some((item,i)=>i<=leg&&line===item.line);
+    if(!active)drawLink(line,faded?"#dfe5ee":"#b3c2da",compact?1.6:2.3);
+    ctx.setLineDash([]);
+  }
+  for(const [i,item] of activeLines.entries()){
+    if(i>leg||(i!==leg&&item.line===activeLines[leg].line))continue;
+    drawLink(item.line,i===leg?accent:accent+"88",compact?2.2:3,item.reverse);
+  }
+  if(to)packet(activeLines[leg].line,fraction,activeLines[leg].reverse,accent);
+  const nameSize=compact?Math.min(14,width/31):Math.max(13,Math.min(19,scale*17));
+  const smallSize=compact?Math.min(12,width/34):Math.max(12,Math.min(15,scale*14));
+  for(const [key,draw] of Object.entries(nodes)){
+    const [x,y]=points[key], active=key===current;
+    const done=["Delivered","Read","Received","Accepted","202 Accepted","Read saved"].includes(status[key]);
+    ctx.save();ctx.translate(x,y);
+    if(skipped(key))ctx.globalAlpha=.35;
+    ctx.save();ctx.scale(scale,scale);
+    if(active){
+      const pulse=Math.sin(time*tau*2);
+      oval(0,0,68+pulse*4,62+pulse*4,accent+"0c",accent+"30",1.3);
+      oval(0,0,58,53,accent+"10");
+    }
+    const shadow=ctx.createRadialGradient(0,0,0,0,0,54);
+    shadow.addColorStop(0,"#16386638");shadow.addColorStop(1,"#24439000");
+    ctx.save();ctx.translate(0,38);ctx.scale(1,.31);oval(0,0,54,54,shadow);ctx.restore();
+    if(active)ctx.translate(0,-3+2*Math.cos(time*tau*2));
+    if(key==="user")draw(status.user==="1 unread"||status.user==="Received");
+    else if(key==="worker")draw(status.worker==="1 busy"?position*2:0);
+    else draw();
+    ctx.restore();
+    const labelY=57*scale+nameSize*.42;
+    const shortNames={relay:"Gateway relay",publisher:"Job publisher",db:"PostgreSQL"};
+    const label=width<1050 && shortNames[key] || names[key];
+    const labelWidth=Math.max(label.length*nameSize*.58,status[key].length*smallSize*.55);
+    box(-labelWidth/2-3,labelY-nameSize*.64,labelWidth+6,nameSize*1.45+smallSize+4,6,"#f7f9fd");
+    const problem=["Offline","Timeout","Failed","No route","Key conflict","Duplicate risk","Uncertain"].includes(status[key]);
+    textAt(label,0,labelY,nameSize,active?accent:ink,700);
+    textAt(status[key],0,labelY+nameSize+5,smallSize,problem?"#b73f1e":done?green:active?accent:"#516581",active||done?600:500);
+    ctx.restore();
+  }
+  if(step.waitSeconds){
+    const [x,y]=compact?[width*.5,points.gateway[1]]:[points.api[0],points.gateway[1]];
+    const radius=compact?23:32;
+    oval(x,y,radius,radius,"#fff9ee","#f7d9a8",4);
+    ctx.beginPath();ctx.arc(x,y,radius,-Math.PI/2,tau*(1-time)-Math.PI/2);
+    ctx.strokeStyle="#d47500";ctx.lineWidth=4;ctx.stroke();
+    textAt(Math.ceil(step.waitSeconds*(1-time))+"s",x,y,compact?14:19,"#9d4f00",700);
+  }
+  if(!compact && (step.key==="device"||step.key==="mailbox") && time>.54){
+    const push=step.key==="device";
+    const cardWidth=Math.min(222,width*.18);
+    const cardScale=cardWidth/222;
+    const opacity=clamp((time-.54)*5);
+    ctx.save();
+    ctx.translate(points.user[0]-cardWidth*.555,points.user[1]+scale*110+(1-opacity)*14);
+    ctx.scale(cardScale,cardScale);
+    ctx.globalAlpha=opacity;
+    ctx.shadowColor="#16325c26";ctx.shadowBlur=20;ctx.shadowOffsetY=5;
+    box(0,0,222,72,12,"#ffffff");
+    ctx.shadowColor="transparent";
+    oval(17,18,4,4,push?"#f4415d":"#ffad00");
+    ctx.textAlign="left";ctx.fillStyle="#536680";ctx.font="600 12px Segoe UI, Arial";
+    ctx.fillText(push?"Push notification":"Email received",28,18);
+    ctx.fillStyle=ink;ctx.font="bold 14px Segoe UI, Arial";
+    ctx.fillText("New objective assigned",13,38);
+    ctx.fillStyle="#536680";ctx.font="13px Segoe UI, Arial";
+    ctx.fillText("Review your Q3 sales target.",13,56);
+    ctx.restore();
+  }
+}
+function formatTime(value){
+  const total=Math.round(value*seconds);
+  return Math.floor(total/60)+":"+pad(total%60);
+}
+function render(){
+  const index=indexNow(),step=timeline[index];
+  if(index!==lastIndex){
+    lastIndex=index;
+    document.querySelector(".info").dataset.tone=step.key==="fault"?"warning":step.key==="recovery"?"ok":"";
+    el("step").textContent="Step "+pad(index+1)+" / "+timeline.length;
+    el("phase").textContent=step.phase;
+    el("title").textContent=step.title;
+    el("caption").textContent=step.caption;
+    el("detailTitle").textContent=step.label;
+    el("detailBody").textContent=step.body;
+    el("prev").disabled=index===0;
+    el("next").disabled=index===timeline.length-1;
+    el("scrub").setAttribute("aria-valuetext","Step "+(index+1)+". "+step.title);
+  }
+  el("scrub").value=position;
+  el("elapsed").textContent=formatTime(position)+" / "+formatTime(timeline.length);
+  document.querySelectorAll("#track i").forEach((part,i)=>{
+    part.style.setProperty("--fill",(100*clamp(position-i))+"%");
+    part.classList.toggle("current",index===i);
+  });
+  drawScene();
+}
+function animate(now){
+  if(!playing)return;
+  if(lastFrame)position=Math.min(timeline.length,position+(now-lastFrame)*Number(el("speed").value)/(seconds*1000));
+  lastFrame=now;
+  render();
+  if(position===timeline.length)setPlaying(false);
+  else frame=requestAnimationFrame(animate);
+}
+let frame=0;
+function setPlaying(value){
+  playing=value;
+  cancelAnimationFrame(frame);
+  lastFrame=0;
+  if(playing && position>=timeline.length)position=0;
+  const complete=position>=timeline.length;
+  const review=complete && timeline.at(-1).key==="held";
+  const label=playing?"Pause":complete?"Replay":"Play";
+  el("play").title=label+" (Space)";
+  el("play").setAttribute("aria-label",label);
+  icon(el("play").firstElementChild,playing?"pause":complete?"restart":"play");
+  el("state").dataset.state=el("state").textContent=playing?"Playing":review?"Review":complete?"Complete":"Paused";
+  render();
+  if(playing)frame=requestAnimationFrame(animate);
+}
+function loadRequest(play){
+  for(const option of el("scenario").querySelectorAll("[data-channel]")){
+    option.disabled=el("channels").value!=="both" && option.dataset.channel!==el("channels").value;
+  }
+  if(el("scenario").selectedOptions[0]?.disabled)el("scenario").value="normal";
+  timeline=buildTimeline();
+  el("inspect").hidden=!timeline.some(step=>step.key==="fault");
+  lastIndex=-1;
+  position=0;
+  el("requestId").textContent="Request #"+String(requestNumber).padStart(3,"0");
+  el("scrub").max=timeline.length;
+  document.querySelectorAll("#track i").forEach(part=>part.remove());
+  for(const step of timeline){
+    const part=document.createElement("i");
+    part.className=step.key;
+    el("track").append(part);
+  }
+  if(!points)layout();
+  setPlaying(play);
+}
+function jump(delta){
+  const index=Math.min(timeline.length-1,Math.max(0,indexNow()+delta));
+  position=index+.72;
+  setPlaying(false);
+}
+el("scrub").oninput=()=>{position=Number(el("scrub").value);setPlaying(false)};
+el("play").onclick=()=>setPlaying(!playing);
+el("prev").onclick=()=>jump(-1);
+el("next").onclick=()=>jump(1);
+el("restart").onclick=()=>{position=0;setPlaying(true)};
+el("send").onclick=()=>{requestNumber++;loadRequest(true)};
+el("guideButton").onclick=()=>{
+  setPlaying(false);
+  el("guide").showModal();
+};
+el("channels").onchange=()=>{requestNumber++;loadRequest(playing)};
+el("scenario").onchange=()=>{requestNumber++;loadRequest(playing)};
+el("inspect").onclick=()=>{
+  position=timeline.findIndex(step=>step.key==="fault")+.78;
+  setPlaying(false);
+};
+document.addEventListener("keydown",event=>{
+  if(el("guide").open||event.target.matches("select,input")||event.altKey||event.ctrlKey||event.metaKey)return;
+  if(event.code==="Space"&&!event.target.matches("button")){
+    event.preventDefault();setPlaying(!playing);
+  }
+  if(event.key==="ArrowLeft")jump(-1);
+  if(event.key==="ArrowRight")jump(1);
+});
+document.addEventListener("visibilitychange",()=>{lastFrame=0});
+loadRequest(playing);
+new ResizeObserver(layout).observe(scene);
+</script>
+</body>
+</html>

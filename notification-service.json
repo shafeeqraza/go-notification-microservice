@@ -1,0 +1,312 @@
+{
+  "title": "Notification service",
+  "elements": [
+    {
+      "tag": "Icon",
+      "id": "gateway",
+      "icon": "server",
+      "size": "xl",
+      "x": 77,
+      "y": 159,
+      "color": "#285bee",
+      "texts": [
+        {
+          "text": "API Gateway"
+        }
+      ]
+    },
+    {
+      "tag": "Icon",
+      "id": "relay",
+      "icon": "send",
+      "size": "xl",
+      "x": 77,
+      "y": 522,
+      "color": "#1678cf",
+      "texts": [
+        {
+          "text": "Gateway publisher"
+        }
+      ]
+    },
+    {
+      "tag": "Icon",
+      "id": "api",
+      "icon": "go",
+      "size": "xl",
+      "x": 362,
+      "y": 522,
+      "color": "#0098bd",
+      "texts": [
+        {
+          "text": "Go API"
+        }
+      ]
+    },
+    {
+      "tag": "Icon",
+      "id": "db",
+      "icon": "postgres",
+      "size": "xl",
+      "x": 690,
+      "y": 159,
+      "color": "#2563c9",
+      "texts": [
+        {
+          "text": "Shared PostgreSQL"
+        }
+      ]
+    },
+    {
+      "tag": "Icon",
+      "id": "publisher",
+      "icon": "send",
+      "size": "xl",
+      "x": 690,
+      "y": 522,
+      "color": "#008369",
+      "texts": [
+        {
+          "text": "Delivery publisher"
+        }
+      ]
+    },
+    {
+      "tag": "Icon",
+      "id": "queue",
+      "icon": "rabbitmq",
+      "size": "xl",
+      "x": 1017,
+      "y": 522,
+      "color": "#f76b06",
+      "texts": [
+        {
+          "text": "RabbitMQ"
+        }
+      ]
+    },
+    {
+      "tag": "Icon",
+      "id": "worker",
+      "icon": "settings",
+      "size": "xl",
+      "x": 1017,
+      "y": 159,
+      "color": "#6245c9",
+      "texts": [
+        {
+          "text": "Go worker"
+        }
+      ]
+    },
+    {
+      "tag": "Icon",
+      "id": "push",
+      "icon": "bell",
+      "size": "xl",
+      "x": 1342,
+      "y": 84,
+      "color": "#ed3151",
+      "texts": [
+        {
+          "text": "OneSignal"
+        }
+      ]
+    },
+    {
+      "tag": "Icon",
+      "id": "mail",
+      "icon": "mail",
+      "size": "xl",
+      "x": 1342,
+      "y": 464,
+      "color": "#ed9f03",
+      "texts": [
+        {
+          "text": "SMTP"
+        }
+      ]
+    },
+    {
+      "tag": "Icon",
+      "id": "user",
+      "icon": "monitor",
+      "size": "xl",
+      "x": 1657,
+      "y": 277,
+      "color": "#087d67",
+      "texts": [
+        {
+          "text": "Recipient"
+        }
+      ]
+    },
+    {
+      "tag": "Relationship",
+      "from": "gateway",
+      "to": "db",
+      "label": "Save gateway request / Commit",
+      "color": "#285bee",
+      "connectorStyle": "straight",
+      "startArrowhead": "arrow",
+      "endArrowhead": "arrow"
+    },
+    {
+      "tag": "Relationship",
+      "from": "db",
+      "to": "relay",
+      "label": "Claim due requests / Save ACK or backoff",
+      "color": "#285bee",
+      "connectorStyle": "arc",
+      "startArrowhead": "arrow",
+      "endArrowhead": "arrow"
+    },
+    {
+      "tag": "Relationship",
+      "from": "relay",
+      "to": "api",
+      "label": "Retry same key / ACK 202 + ID",
+      "color": "#285bee",
+      "connectorStyle": "straight",
+      "startArrowhead": "arrow",
+      "endArrowhead": "arrow"
+    },
+    {
+      "tag": "Relationship",
+      "from": "api",
+      "to": "db",
+      "label": "Commit notification + delivery outbox",
+      "color": "#285bee",
+      "connectorStyle": "straight",
+      "startArrowhead": "arrow",
+      "endArrowhead": "arrow"
+    },
+    {
+      "tag": "Relationship",
+      "from": "db",
+      "to": "publisher",
+      "label": "Poll delivery outbox / Mark published",
+      "color": "#285bee",
+      "connectorStyle": "straight",
+      "startArrowhead": "arrow",
+      "endArrowhead": "arrow"
+    },
+    {
+      "tag": "Relationship",
+      "from": "publisher",
+      "to": "queue",
+      "label": "Publish / Confirm",
+      "color": "#285bee",
+      "connectorStyle": "straight",
+      "startArrowhead": "arrow",
+      "endArrowhead": "arrow"
+    },
+    {
+      "tag": "Relationship",
+      "from": "queue",
+      "to": "worker",
+      "label": "Deliver / ACK after save",
+      "color": "#285bee",
+      "connectorStyle": "straight",
+      "startArrowhead": "arrow",
+      "endArrowhead": "arrow"
+    },
+    {
+      "tag": "Relationship",
+      "from": "worker",
+      "to": "db",
+      "label": "Record each channel",
+      "color": "#6245c9",
+      "connectorStyle": "straight",
+      "endArrowhead": "arrow"
+    },
+    {
+      "tag": "Relationship",
+      "from": "worker",
+      "to": "push",
+      "label": "Push + retry key",
+      "color": "#285bee",
+      "connectorStyle": "straight",
+      "endArrowhead": "arrow"
+    },
+    {
+      "tag": "Relationship",
+      "from": "worker",
+      "to": "mail",
+      "label": "Email",
+      "color": "#285bee",
+      "connectorStyle": "straight",
+      "endArrowhead": "arrow"
+    },
+    {
+      "tag": "Relationship",
+      "from": "push",
+      "to": "user",
+      "color": "#285bee",
+      "connectorStyle": "straight",
+      "endArrowhead": "arrow"
+    },
+    {
+      "tag": "Relationship",
+      "from": "mail",
+      "to": "user",
+      "color": "#285bee",
+      "connectorStyle": "straight",
+      "endArrowhead": "arrow"
+    },
+    {
+      "tag": "Shape",
+      "id": "recovery0",
+      "x": 38,
+      "y": 745,
+      "width": 540,
+      "height": 154,
+      "shape": "rectangle",
+      "color": "blue",
+      "texts": [
+        {
+          "text": "Gateway acceptance"
+        },
+        {
+          "text": "Persist the request before sending it to Go. Return a tracking ID only after the first commit."
+        }
+      ]
+    },
+    {
+      "tag": "Shape",
+      "id": "recovery1",
+      "x": 633,
+      "y": 745,
+      "width": 540,
+      "height": 154,
+      "shape": "rectangle",
+      "color": "purple",
+      "texts": [
+        {
+          "text": "No HTTP ACK"
+        },
+        {
+          "text": "Retry the same key with backoff and jitter. After six failures, retain the job for review."
+        }
+      ]
+    },
+    {
+      "tag": "Shape",
+      "id": "recovery2",
+      "x": 1228,
+      "y": 745,
+      "width": 540,
+      "height": 154,
+      "shape": "rectangle",
+      "color": "green",
+      "texts": [
+        {
+          "text": "Go acceptance and delivery"
+        },
+        {
+          "text": "Close the gateway job on 202 + notification ID. Save channel results or retries before queue ACK."
+        }
+      ]
+    }
+  ]
+}

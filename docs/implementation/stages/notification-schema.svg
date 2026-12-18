@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1390 992" width="1390" height="992" role="img" aria-labelledby="title desc" font-family="Segoe UI,Arial,sans-serif">
+<title id="title">Notification database relationships</title>
+<desc id="desc">A receipt identifies a notification. Each notification can have a push delivery and an email delivery. Outbox events trigger attempts for those deliveries. Quarantine and replay audit preserve recovery history. The guide lists every key and column.</desc>
+<defs><marker id="tip" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 1L7 4L0 7" fill="none" stroke="#567088" stroke-width="1.4"/></marker></defs>
+<rect width="1390" height="992" rx="20" fill="#f5f8fc"/>
+<text x="40" y="52" font-size="33" font-weight="bold" fill="#152f49">Notification database</text>
+<text x="40" y="88" fill="#425e77" font-size="19">One shared PostgreSQL database   /   notification schema   /   Key columns shown</text>
+<rect x="882" y="35" width="138" height="38" rx="19" fill="#e5efff"/><text x="951" y="60" text-anchor="middle" font-size="17" font-weight="600" fill="#1f54a6">Intake</text>
+<rect x="1031" y="35" width="138" height="38" rx="19" fill="#d9f5eb"/><text x="1100" y="60" text-anchor="middle" font-size="17" font-weight="600" fill="#08675e">Delivery</text>
+<rect x="1180" y="35" width="138" height="38" rx="19" fill="#ffedd8"/><text x="1249" y="60" text-anchor="middle" font-size="17" font-weight="600" fill="#914214">Recovery</text>
+<g fill="none" stroke="#567088" stroke-width="2.4" marker-end="url(#tip)">
+<path d="M372 223H510"/><path d="M847 223H985"/>
+<path d="M681 318V449"/><path d="M1156 318V449"/>
+<path d="M515 551H377"/><path d="M847 551H985"/>
+<path d="M681 646V753"/>
+<path d="M1322 220H1350V855H852"/>
+<path d="M1025 323V386H812V449" marker-start="url(#tip)"/>
+</g>
+<text x="443" y="209" text-anchor="middle" fill="#304860" font-size="17" font-weight="600">0–1 item</text><text x="918" y="209" text-anchor="middle" fill="#304860" font-size="17" font-weight="600">0–2 rows</text>
+<text x="601" y="378" text-anchor="middle" fill="#304860" font-size="17" font-weight="600">0+ events</text><text x="601" y="402" text-anchor="middle" fill="#304860" font-size="17" font-weight="600">per item</text>
+<text x="1239" y="378" text-anchor="middle" fill="#304860" font-size="17" font-weight="600">0+ attempts</text><text x="1239" y="402" text-anchor="middle" fill="#304860" font-size="17" font-weight="600">per channel</text>
+<text x="443" y="536" text-anchor="middle" fill="#304860" font-size="17" font-weight="600">0+ issues</text><text x="918" y="536" text-anchor="middle" fill="#304860" font-size="17" font-weight="600">0+ attempts</text>
+<text x="919" y="372" text-anchor="middle" fill="#304860" font-size="17" font-weight="600">Current job</text><text x="919" y="414" text-anchor="middle" fill="#304860" font-size="17" font-weight="600">Retry target</text>
+<text x="786" y="705" text-anchor="middle" fill="#304860" font-size="17" font-weight="600">Old / new event</text><text x="1093" y="839" text-anchor="middle" fill="#304860" font-size="17" font-weight="600">0+ manual replays per channel</text>
+<g transform="translate(40 126)">
+<rect width="332" height="192" rx="12" fill="white" stroke="#becddd" stroke-width="1.5"/>
+<path d="M1 76V12Q1 1 12 1H320Q331 1 331 12V76Z" fill="#e5efff"/>
+<text x="19" y="32" fill="#1f54a6" font-family="Consolas,monospace" font-size="24" font-weight="bold">receipts</text>
+<text x="19" y="59" fill="#344961" font-size="18">Deduplicate a request</text>
+<text x="20" y="106" fill="#1f54a6" font-size="15" font-weight="bold">PK</text><text x="65" y="107" font-family="Consolas,monospace" fill="#172f49" font-size="19">source_service</text>
+<text x="20" y="138" fill="#1f54a6" font-size="15" font-weight="bold">PK</text><text x="65" y="139" font-family="Consolas,monospace" fill="#172f49" font-size="19">idempotency_key</text>
+<text x="20" y="170" fill="#1f54a6" font-size="15" font-weight="bold">UQ</text><text x="65" y="171" font-family="Consolas,monospace" fill="#172f49" font-size="19">notification_id</text>
+</g>
+<g transform="translate(515 126)">
+<rect width="332" height="192" rx="12" fill="white" stroke="#becddd" stroke-width="1.5"/>
+<path d="M1 76V12Q1 1 12 1H320Q331 1 331 12V76Z" fill="#e5efff"/>
+<text x="19" y="32" fill="#1f54a6" font-family="Consolas,monospace" font-size="24" font-weight="bold">notifications</text>
+<text x="19" y="59" fill="#344961" font-size="18">One inbox item</text>
+<text x="20" y="106" fill="#1f54a6" font-size="15" font-weight="bold">PK</text><text x="65" y="107" font-family="Consolas,monospace" fill="#172f49" font-size="19">id</text>
+<text x="20" y="138" fill="#1f54a6" font-size="15" font-weight="bold"></text><text x="65" y="139" font-family="Consolas,monospace" fill="#172f49" font-size="19">recipient_id</text>
+<text x="20" y="170" fill="#1f54a6" font-size="15" font-weight="bold"></text><text x="65" y="171" font-family="Consolas,monospace" fill="#172f49" font-size="19">read_at</text>
+</g>
+<g transform="translate(990 126)">
+<rect width="332" height="192" rx="12" fill="white" stroke="#becddd" stroke-width="1.5"/>
+<path d="M1 76V12Q1 1 12 1H320Q331 1 331 12V76Z" fill="#d9f5eb"/>
+<text x="19" y="32" fill="#08675e" font-family="Consolas,monospace" font-size="24" font-weight="bold">deliveries</text>
+<text x="19" y="59" fill="#344961" font-size="18">One row per channel</text>
+<text x="20" y="106" fill="#08675e" font-size="15" font-weight="bold">PK</text><text x="65" y="107" font-family="Consolas,monospace" fill="#172f49" font-size="19">id</text>
+<text x="20" y="138" fill="#08675e" font-size="15" font-weight="bold">FK</text><text x="65" y="139" font-family="Consolas,monospace" fill="#172f49" font-size="19">notification_id</text>
+<text x="20" y="170" fill="#08675e" font-size="15" font-weight="bold">FK</text><text x="65" y="171" font-family="Consolas,monospace" fill="#172f49" font-size="19">current_event_id</text>
+</g>
+<g transform="translate(40 454)">
+<rect width="332" height="192" rx="12" fill="white" stroke="#becddd" stroke-width="1.5"/>
+<path d="M1 76V12Q1 1 12 1H320Q331 1 331 12V76Z" fill="#ffedd8"/>
+<text x="19" y="32" fill="#914214" font-family="Consolas,monospace" font-size="24" font-weight="bold">quarantine</text>
+<text x="19" y="59" fill="#344961" font-size="18">Investigate a bad job</text>
+<text x="20" y="106" fill="#914214" font-size="15" font-weight="bold">PK</text><text x="65" y="107" font-family="Consolas,monospace" fill="#172f49" font-size="19">dedup_key</text>
+<text x="20" y="138" fill="#914214" font-size="15" font-weight="bold">FK</text><text x="65" y="139" font-family="Consolas,monospace" fill="#172f49" font-size="19">event_id</text>
+<text x="20" y="170" fill="#914214" font-size="15" font-weight="bold"></text><text x="65" y="171" font-family="Consolas,monospace" fill="#172f49" font-size="19">reason</text>
+</g>
+<g transform="translate(515 454)">
+<rect width="332" height="192" rx="12" fill="white" stroke="#becddd" stroke-width="1.5"/>
+<path d="M1 76V12Q1 1 12 1H320Q331 1 331 12V76Z" fill="#d9f5eb"/>
+<text x="19" y="32" fill="#08675e" font-family="Consolas,monospace" font-size="24" font-weight="bold">outbox_events</text>
+<text x="19" y="59" fill="#344961" font-size="18">Publish a job</text>
+<text x="20" y="106" fill="#08675e" font-size="15" font-weight="bold">PK</text><text x="65" y="107" font-family="Consolas,monospace" fill="#172f49" font-size="19">event_id</text>
+<text x="20" y="138" fill="#08675e" font-size="15" font-weight="bold">FK</text><text x="65" y="139" font-family="Consolas,monospace" fill="#172f49" font-size="19">notification_id</text>
+<text x="20" y="170" fill="#08675e" font-size="15" font-weight="bold">FK</text><text x="65" y="171" font-family="Consolas,monospace" fill="#172f49" font-size="19">delivery_id</text>
+</g>
+<g transform="translate(990 454)">
+<rect width="332" height="192" rx="12" fill="white" stroke="#becddd" stroke-width="1.5"/>
+<path d="M1 76V12Q1 1 12 1H320Q331 1 331 12V76Z" fill="#d9f5eb"/>
+<text x="19" y="32" fill="#08675e" font-family="Consolas,monospace" font-size="24" font-weight="bold">delivery_attempts</text>
+<text x="19" y="59" fill="#344961" font-size="18">Record a provider call</text>
+<text x="20" y="106" fill="#08675e" font-size="15" font-weight="bold">PK</text><text x="65" y="107" font-family="Consolas,monospace" fill="#172f49" font-size="19">delivery_id</text>
+<text x="20" y="138" fill="#08675e" font-size="15" font-weight="bold">PK</text><text x="65" y="139" font-family="Consolas,monospace" fill="#172f49" font-size="19">attempt_no</text>
+<text x="20" y="170" fill="#08675e" font-size="15" font-weight="bold">FK</text><text x="65" y="171" font-family="Consolas,monospace" fill="#172f49" font-size="19">event_id</text>
+</g>
+<g transform="translate(515 758)">
+<rect width="332" height="192" rx="12" fill="white" stroke="#becddd" stroke-width="1.5"/>
+<path d="M1 76V12Q1 1 12 1H320Q331 1 331 12V76Z" fill="#ffedd8"/>
+<text x="19" y="32" fill="#914214" font-family="Consolas,monospace" font-size="24" font-weight="bold">replay_audit</text>
+<text x="19" y="59" fill="#344961" font-size="18">Record a manual retry</text>
+<text x="20" y="106" fill="#914214" font-size="15" font-weight="bold">PK</text><text x="65" y="107" font-family="Consolas,monospace" fill="#172f49" font-size="19">action_id</text>
+<text x="20" y="138" fill="#914214" font-size="15" font-weight="bold">FK</text><text x="65" y="139" font-family="Consolas,monospace" fill="#172f49" font-size="19">delivery_id</text>
+<text x="20" y="170" fill="#914214" font-size="15" font-weight="bold">FK</text><text x="65" y="171" font-family="Consolas,monospace" fill="#172f49" font-size="19">new_event_id</text>
+</g>
+<g fill="#314e6b" font-size="18">
+<text x="42" y="762" font-size="21" font-weight="bold">Reading the diagram</text>
+<text x="42" y="802">PK   Primary key, possibly multiple columns</text>
+<text x="42" y="835">FK   Foreign key to another table</text>
+<text x="42" y="868">UQ   Unique value</text>
+<text x="42" y="901">0+   Zero or more related rows</text>
+<text x="42" y="934">Arrows show related records.</text>
+<text x="986" y="745" font-weight="bold" font-size="20">Example</text>
+<text x="986" y="777">Push and email share one initial job.</text>
+<text x="986" y="805">Each retry targets one channel.</text>
+</g>
+</svg>

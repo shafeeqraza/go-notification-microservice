@@ -1,0 +1,85 @@
+# Notification service implementation plan
+
+**Planning only.** Start with [Stage 01](stages/01-project-structure.md). Each linked guide covers one reviewable change. The [local demo](../../README.md) overlaps with stages 01, 03 and 04. Treat it as a prototype to review. No stage is marked complete by this plan.
+
+## Roadmap
+
+| Stage | What the team should be able to demonstrate |
+| --- | --- |
+| [01 · Project structure and dependencies](stages/01-project-structure.md) | Keep business rules independent of drivers and transports. |
+| [02 · PostgreSQL schema and migrations](stages/02-postgresql.md) | Review the [database diagram](stages/notification-schema.svg), column definitions and constraints before designing endpoints. |
+| [03 · Configuration and HTTP endpoints](stages/03-http-configuration.md) | Define demo routes, environment settings and gateway timeouts. |
+| [04 · JWT authentication and authorization](stages/04-jwt-access.md) | Separate trusted senders from inbox owners and plan future gateway JWT integration. |
+| [05 · Notification creation and transactional outbox](stages/05-acceptance.md) | Make a retried POST return one durable receipt. |
+| [06 · RabbitMQ publisher](stages/06-publisher.md) | Transfer committed work to one queue and verify routing. |
+| [07 · Delivery worker and acknowledgements](stages/07-worker.md) | Recover interrupted work and skip completed channels. |
+| [08 · Persistent inbox and read state](stages/08-inbox.md) | Provide an owner-scoped, paginated inbox. |
+| [09 · OneSignal push notifications](stages/09-push.md) | Target one recipient and reuse the provider key. |
+| [10 · SMTP email](stages/10-email.md) | Submit one message and handle an uncertain reply. |
+| [11 · Retries, backoff and recovery](stages/11-recovery.md) | Bound retries and replay failed work safely. |
+| [12 · Observability and graceful shutdown](stages/12-operations.md) | Detect bottlenecks and drain in-flight work. |
+| [13 · Integration testing and deployment](stages/13-release.md) | Prove recovery and scale before rollout. |
+
+## Agreed project settings
+
+- Use `notification-service` as the Go module name and follow the latest stable Go release.
+- Keep HTTP 8001, PostgreSQL 5433, RabbitMQ 5673 and management 15673 as environment-configurable local defaults.
+- The gateway times out after 60 seconds and supplies `X-Request-ID`. Omit the greeting in production. Defer API rate limiting.
+- The gateway does not issue JWTs yet. Stage 04 proposes the future contract and keeps local authentication available for testing.
+
+## What happens to one request
+
+A trusted service wants to notify user `u-42` by push and email. The service supplies a finished subject and body, the recipient ID and the email address. The user gets one persistent inbox entry, even if a provider is unavailable.
+
+1. The gateway saves the original caller, request and idempotency key in its own PostgreSQL outbox. Its publisher calls the Go API over REST and can retry the same request.
+2. The API authenticates the caller and commits a receipt, inbox entry, two delivery records and one initial outbox event together. A matching replay returns the original ID.
+3. The Go publisher polls committed events, publishes a reference to **one durable RabbitMQ queue** and records the broker confirmation.
+4. **One worker** initially processes both channel records independently. If push succeeds and SMTP needs another attempt, only email gets a new scheduled job. The worker acknowledges the original job after saving both decisions.
+5. Users retrieve their own inbox through the gateway. Read status is independent of provider acceptance. OneSignal handles device push. The initial scope has no SSE manager.
+
+See the [interactive failure scenarios](../../notification-flow.html) and [Eraser diagram source](../../notification-service-eraser.txt). Open the HTML locally to play the animation.
+
+## Who owns recovery
+
+| Boundary | Evidence of success | If evidence is missing |
+| --- | --- | --- |
+| Original caller to gateway | Gateway commits its request and returns a tracking ID | Original caller retries with the same key. This lives outside the notification service. |
+| Gateway to Go API | HTTP 202 with a valid notification ID after commit | Gateway retries transient failures with the same identity, key and payload. A conflict needs correction. |
+| Go publisher to RabbitMQ | Positive confirm for a routed message | Reclaim the outbox event and republish the same event ID. |
+| Worker to provider | Provider accepts the request | Record the outcome per channel. Reuse the push key. An uncertain SMTP submission can duplicate email. |
+| Worker to RabbitMQ | Outcomes or retry obligations committed in PostgreSQL before consumer ACK | Recover the job and skip durably completed channels. |
+
+The service can receive a job more than once. The database enforces one accepted notification per caller and key within the receipt retention window. No component promises exactly-once external delivery.
+
+## Clean architecture
+
+Keep **one Go application**. The startup code wires the components. Dependencies in Go point toward the application and domain.
+
+| Layer | Owns | Constraint |
+| --- | --- | --- |
+| Domain | Notification, channel, read state and valid delivery transitions | Pure Go rules with no transport, SQL or provider dependencies |
+| Application | Accept, list, mark read, publish due jobs, process deliveries and recover work | Defines small interfaces for storage, queue and provider operations |
+| Adapters | HTTP, JWT verification, PostgreSQL, AMQP, OneSignal and SMTP | Translate external formats and errors at the boundary |
+| Startup | Configuration, connections, process lifecycle and concurrency limits | Chooses concrete adapters and wires use cases |
+
+A future gRPC adapter can invoke the same application operations. The gateway and notification service share one PostgreSQL instance and own separate schemas and transactions. A later database split should only change connection wiring and migration operations.
+
+## How to grow
+
+| Symptom | First action | Evidence to check before adding capacity |
+| --- | --- | --- |
+| High HTTP latency | Trace validation, database waits and query plans. Add stateless API replicas if CPU-bound. | Total connection pools fit the shared database budget, including rollout overlap. |
+| Old unpublished events | Check broker availability, returns and confirm latency. Tune batch size or run another publisher with independent leases. | Pending age falls and duplicate publication stays bounded. |
+| Old queued jobs | Increase bounded consumer concurrency gradually, using the same queue. | Provider limits, database waits and API latency stay within agreed budgets. |
+| One slow provider affects both channels | Apply provider deadlines and schedule delayed retries. Measure channel-specific queue age. | Consider separate queues only if measured contention prevents meeting the delivery target. |
+| Inbox reads slow down | Inspect indexed queries against realistic recipient sizes and clean up expired data in batches. | Page and count latency improve without starving writes. |
+
+One process and one shared database are initial constraints. Surviving host failures needs redundant deployments and tested database and broker recovery. [Stage 13](stages/13-release.md) defines how to measure that capability.
+
+## Review process
+
+1. Read the current stage, agree on its open decisions and review any prototype files that overlap with it.
+2. When implementation is requested, deliver just that stage with its tests. Capture the test outputs, performance observations and unresolved risks in the change review.
+3. Mark a stage complete only when its acceptance checks pass. Update the affected contracts and tests whenever a later stage changes an earlier decision.
+
+**Decisions still open** include production JWT keys and identity mapping, retention windows, expected peak traffic, provider credentials, SMTP duplicate tolerance and recovery targets. Each guide identifies when those decisions matter. Numeric limits in these guides are proposals for testing unless already agreed.
