@@ -12,7 +12,7 @@ The local demo serves fixed responses and makes no database changes. The access 
 | --- | --- | --- | --- |
 | `GET /` | Public | 200 JSON greeting in development only | Production has no root route and returns 404 |
 | `GET /health/live` | Public | 200 if the process responds | Stage 12 |
-| `GET /health/ready` | Public | 200 for demo HTTP readiness | Stage 12 |
+| `GET /health/ready` | Public | 200 for demo HTTP readiness, with separate `postgresql` and `rabbitmq` results | Stage 12 |
 | `POST /api/v1/notifications` | Service | 202 text acceptance without an ID | Stage 05 |
 | `GET /api/v1/notifications` | User | 200 text inbox | Stage 08 |
 | `GET /api/v1/notifications/unread-count` | User | 200 text `0` | Stage 08 |
@@ -52,13 +52,21 @@ Reject oversize inputs with 413 and malformed requests with 400. Return 503 for 
 
 ## Acceptance checks
 
-- [ ] Table tests cover all routes, methods, content types and unknown paths.
-- [ ] Missing required settings, invalid durations and occupied ports fail clearly without leaking values.
-- [ ] Verify environment precedence, oversize bodies, slow clients, cancellation and recovery from a handler panic.
-- [ ] Starting demo mode performs no provider calls or writes. Production mode cannot expose a fake acceptance.
-- [ ] Verify the same `X-Request-ID` on success and error, and a fresh safe ID on missing or invalid input.
-- [ ] Verify production returns 404 for `GET /`, keeps the health routes and applies no caller rate quota.
-- [ ] Verify service deadlines complete before the 60-second gateway timeout and earlier cancellations propagate.
+- [x] Table tests cover all routes, methods, content types and unknown paths.
+- [x] Missing required settings, invalid durations and occupied ports fail clearly without leaking values.
+- [x] Verify environment precedence, oversize bodies, slow clients, cancellation and recovery from a handler panic.
+- [x] Starting demo mode performs no provider calls or writes. Production mode cannot expose a fake acceptance.
+- [x] Verify the same `X-Request-ID` on success and error, and a fresh safe ID on missing or invalid input.
+- [x] Verify production returns 404 for `GET /`, keeps the health routes and applies no caller rate quota.
+- [x] Verify service deadlines complete before the 60-second gateway timeout and earlier cancellations propagate.
+
+## Stage 03 verification
+
+Production is the default. Only `APP_ENV=development` registers the greeting and JWT-protected demo. Production readiness stays at 503 until durable acceptance exists. Readiness checks PostgreSQL and RabbitMQ in parallel under a shared three-second deadline and reports each as `up` or `down`. Dependency failures do not prevent the offline demo from serving. Draining skips new probes and returns 503. Both modes serve liveness without dependency probes. See the [local guide](../../../README.md) for upgrading existing environment files.
+
+The Go unit suite passed twice, including loopback tests for slow requests, client disconnects, occupied ports, connection limits and bounded shutdown. Module verification, static analysis with integration tags, the disposable PostgreSQL suite and Compose validation passed. Overridden host ports resolved to 5445, 5684 and 15684.
+
+Authenticated POST and PATCH tests accepted a 65,536-byte JSON payload and rejected 65,537 bytes with 413. With one notification slot held, the next request received 503, liveness returned 200 and a subsequent request succeeded after release. These checks establish boundaries only. Production traffic measurements remain outstanding. The local Windows toolchain lacked GCC for race detection.
 
 ## Decisions for review
 

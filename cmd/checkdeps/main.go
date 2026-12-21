@@ -4,7 +4,7 @@ package main
 import (
 	"context"
 	"log"
-	"os"
+
 	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
@@ -14,15 +14,10 @@ import (
 )
 
 func main() {
-	cfg, err := config.LoadDatabase()
+	cfg, broker, err := config.Dependencies()
 	if err != nil {
 		log.Fatal(err)
 	}
-	broker := os.Getenv("RABBITMQ_URL")
-	if broker == "" {
-		log.Fatal("set RABBITMQ_URL")
-	}
-
 	pool, err := postgres.Open(context.Background(), cfg)
 	if err != nil {
 		log.Fatal(err)
@@ -30,7 +25,7 @@ func main() {
 	pool.Close()
 	log.Print("PostgreSQL connected")
 
-	conn, err := amqp.DialConfig(broker, amqp.Config{Dial: amqp.DefaultDial(5 * time.Second)})
+	conn, err := amqp.DialConfig(broker.URL, amqp.Config{Dial: amqp.DefaultDial(5 * time.Second)})
 	if err != nil {
 		log.Fatal("RabbitMQ connection failed, check the connection and credentials")
 	}

@@ -26,7 +26,7 @@ func requireToken(cfg config.JWT, tokenUse string, next http.HandlerFunc) http.H
 			return
 		}
 		if claims.TokenUse != tokenUse {
-			http.Error(w, "Forbidden", http.StatusForbidden)
+			fail(w, 403)
 			return
 		}
 		next(w, r)
@@ -35,5 +35,5 @@ func requireToken(cfg config.JWT, tokenUse string, next http.HandlerFunc) http.H
 
 func unauthorized(w http.ResponseWriter) {
 	w.Header().Set("WWW-Authenticate", "Bearer")
-	http.Error(w, "Unauthorized", http.StatusUnauthorized)
+	fail(w, 401)
 }

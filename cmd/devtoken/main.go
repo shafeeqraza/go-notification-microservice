@@ -21,6 +21,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if !cfg.Development {
+		log.Fatal("devtoken requires APP_ENV=development")
+	}
 	subject := "user-123"
 	if os.Args[1] == auth.Service {
 		subject = "okr-service"
