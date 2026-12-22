@@ -1,6 +1,6 @@
 # HTTP route and middleware tests
 
-Run `go test -count=1 -v ./internal/transport/http/tests` from the project root. Requests run in memory with local JWT fixtures. To run just the expired token case, use `go test -v ./internal/transport/http/tests -run '^TestNotificationAccess$/^expired$'`.
+Run `go test -count=1 -v ./internal/transport/http/tests` from the project root. Requests run in memory with synthetic TLS state and identity headers. The separate Envoy integration suite verifies signatures, certificates and cross-service isolation.
 
 ## [router_test.go](router_test.go)
 
@@ -47,14 +47,10 @@ The following cases run in development. Every 401 response must include `WWW-Aut
 
 | Case | Request or token condition | Expected result |
 | --- | --- | --- |
-| missing token | Read the inbox without an Authorization header. | 401 |
-| expired | Use a user token that expired one minute ago. | 401 |
-| missing expiry | Omit the expiry claim. | 401 |
-| wrong audience | Issue the token for another service. | 401 |
-| wrong issuer | Use an unrecognized issuer. | 401 |
-| invalid signature | Sign with a different key. | 401 |
-| wrong algorithm | Sign with HS384 instead of HS256. | 401 |
-| missing subject | Omit the subject claim. | 401 |
+| missing identity | No principal headers | 401 |
+| unverified transport | Caller headers without a verified TLS chain | 401 |
+| malformed identity | Unknown type or duplicate identity or scope headers | 401 |
+| insufficient permission | Missing scope or sender outside the allowlist | 403 |
 | service cannot read | Use a service token to read the inbox. | 403 |
 | user cannot send | Use a user token to create a notification. | 403 |
 | create | Service posts to the notification collection. | 202 with `Demo: notification accepted` and no receipt ID |
@@ -68,6 +64,7 @@ The create, read and read-all cases also check request bodies. The nonempty payl
 | Body | POST | Both PATCH routes |
 | --- | --- | --- |
 | Empty | 202 | 200 |
+| Caller override using source_service or caller_id | 400 | 400 |
 | One object, `{}` | 202 | 200 |
 | Incomplete object, `{` | 400 | 400 |
 | Two values, `{} {}` | 400 | 400 |

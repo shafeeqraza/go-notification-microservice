@@ -1,0 +1,12 @@
+**
+!go.mod
+!go.sum
+!main.go
+!cmd/**
+!internal/**
+!migrations/**
+**/.env*
+**/*.pem
+**/*.key
+**/*.crt
+**/.devkeys/**

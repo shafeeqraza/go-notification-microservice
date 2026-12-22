@@ -6,7 +6,7 @@
 
 ## Scope and deliverables
 
-Review the existing prototype, agree on package boundaries, select dependencies and define the local development workflow. Preserve `go run .` as the entry point. Add a package when it first has a responsibility. Later stages own the handlers, migrations and delivery code.
+Review the existing prototype, agree on package boundaries, select dependencies and define the local development workflow. Preserve `go run .` as the API entry point. Since Stage 04, the API requires mTLS credentials. Use the [Compose setup](../../../README.md#run-locally) to run it with Envoy. Add a package when it first has a responsibility. Later stages own the handlers, migrations and delivery code.
 
 ## Proposed file ownership
 
@@ -18,7 +18,7 @@ cmd/checkdeps/main.go                  optional authenticated connectivity probe
 cmd/devtoken/main.go                   development-only JWT helper
 internal/
   config/config.go                     typed settings
-  auth/jwt.go                          token verification adapter
+  notification/application/            verified principals and notification policies
   transport/http/                      router, middleware, handlers, API tests
   notification/
     domain/                            notification, delivery, transitions
@@ -49,7 +49,7 @@ go.mod, go.sum                         module identity and dependency checksums
 | --- | --- | --- |
 | Routing and server lifecycle | Go `net/http` | HTTP adapter |
 | Local environment loading | `godotenv` | Configuration loader |
-| JWT parsing | `golang-jwt/jwt/v5` | Auth adapter |
+| JWT handling | `golang-jwt/jwt/v5` | Development signing and tests. [Stage 04](04-jwt-access.md) uses Envoy for runtime verification. |
 | PostgreSQL pools and queries | `pgx/v5` | Storage adapter |
 | RabbitMQ protocol | `amqp091-go` | Queue adapter |
 

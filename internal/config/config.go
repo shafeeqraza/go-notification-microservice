@@ -12,10 +12,11 @@ import (
 )
 
 type Config struct {
-	Development bool
-	HTTP        HTTP
-	JWT         JWT
-	Readiness   Readiness
+	Development    bool
+	HTTP           HTTP
+	AllowedSenders []string
+	TLS            ServerTLS
+	Readiness      Readiness
 }
 
 // Readiness uses optional runtime credentials. The HTTP server can start offline.
@@ -24,10 +25,15 @@ type Readiness struct {
 	RabbitMQURL string
 }
 
-type JWT struct {
-	Secret   []byte
-	Issuer   string
-	Audience string
+type ServerTLS struct {
+	CA, Cert, Key, ClientURI string
+}
+
+func setting(name, fallback string) string {
+	if v, ok := os.LookupEnv(name); ok {
+		return v
+	}
+	return fallback
 }
 
 func loadEnv() error {
@@ -53,7 +59,7 @@ type HTTP struct {
 
 func DefaultHTTP() HTTP {
 	return HTTP{
-		Addr:              ":8001",
+		Addr:              ":8101",
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      20 * time.Second,
@@ -76,15 +82,23 @@ func Load() (Config, error) {
 	case "", "production":
 	case "development":
 		cfg.Development = true
-		cfg.JWT = JWT{Secret: []byte(os.Getenv("JWT_SECRET")), Issuer: strings.TrimSpace(os.Getenv("JWT_ISSUER")), Audience: strings.TrimSpace(os.Getenv("JWT_AUDIENCE"))}
-		if len(strings.TrimSpace(string(cfg.JWT.Secret))) < 32 {
-			return Config{}, errors.New("set JWT_SECRET to at least 32 random bytes")
-		}
-		if cfg.JWT.Issuer == "" || cfg.JWT.Audience == "" {
-			return Config{}, errors.New("set JWT_ISSUER and JWT_AUDIENCE")
-		}
 	default:
 		return Config{}, errors.New("invalid APP_ENV")
+	}
+	cfg.TLS = ServerTLS{
+		CA:        setting("MTLS_CA_PATH", "/etc/pmf/ca.crt"),
+		Cert:      setting("APP_CERT_PATH", "/etc/pmf/server.crt"),
+		Key:       setting("APP_KEY_PATH", "/etc/pmf/server.key"),
+		ClientURI: setting("EXPECTED_SIDECAR_URI", "spiffe://pmf.dev/notification-service/envoy"),
+	}
+	if raw := strings.TrimSpace(os.Getenv("NOTIFICATION_ALLOWED_SENDERS")); raw != "" {
+		for _, name := range strings.Split(raw, ",") {
+			id := strings.TrimSpace(name)
+			if id == "" || strings.ContainsAny(id, " \t\r\n:") {
+				return Config{}, errors.New("invalid NOTIFICATION_ALLOWED_SENDERS")
+			}
+			cfg.AllowedSenders = append(cfg.AllowedSenders, id)
+		}
 	}
 	h := &cfg.HTTP
 	if addr := os.Getenv("HTTP_ADDR"); addr != "" {

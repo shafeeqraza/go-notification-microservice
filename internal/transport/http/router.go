@@ -8,9 +8,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"notification-service/internal/auth"
 	"notification-service/internal/config"
 	"notification-service/internal/health"
+	"notification-service/internal/notification/application"
 )
 
 type Router struct {
@@ -50,15 +50,15 @@ func NewRouterWithChecks(cfg config.Config, checks health.Checks) *Router {
 		})
 		slots := make(chan struct{}, cfg.HTTP.MaxInFlight)
 		const inbox = "/api/v1/notifications"
-		demo := func(method, path, role string, status int, body string) {
+		demo := func(method, path, permission string, status int, body string) {
 			handler := validateBody(Deadline(cfg.HTTP.RequestTimeout, text(status, body)))
-			register(method, inbox+path, Guard(slots, int64(cfg.HTTP.MaxBodyBytes), requireToken(cfg.JWT, role, handler)))
+			register(method, inbox+path, Guard(slots, int64(cfg.HTTP.MaxBodyBytes), requirePrincipal(cfg.AllowedSenders, permission, handler)))
 		}
-		demo("GET", "", auth.User, 200, "Demo: notification inbox")
-		demo("POST", "", auth.Service, 202, "Demo: notification accepted")
-		demo("GET", "/unread-count", auth.User, 200, "0")
-		demo("PATCH", "/{id}/read", auth.User, 200, "Demo: notification marked as read")
-		demo("PATCH", "/read-all", auth.User, 200, "Demo: all notifications marked as read")
+		demo("GET", "", application.Read, 200, "Demo: notification inbox")
+		demo("POST", "", application.Send, 202, "Demo: notification accepted")
+		demo("GET", "/unread-count", application.Read, 200, "0")
+		demo("PATCH", "/{id}/read", application.Update, 200, "Demo: notification marked as read")
+		demo("PATCH", "/read-all", application.Update, 200, "Demo: all notifications marked as read")
 	}
 	for path, allow := range methods {
 		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {

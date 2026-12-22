@@ -12,7 +12,7 @@ import (
 
 func TestHTTPConfiguration(t *testing.T) {
 	t.Chdir(t.TempDir())
-	for _, k := range []string{"APP_ENV", "HTTP_ADDR", "JWT_SECRET", "HTTP_REQUEST_TIMEOUT"} {
+	for _, k := range []string{"APP_ENV", "HTTP_ADDR", "NOTIFICATION_ALLOWED_SENDERS", "HTTP_REQUEST_TIMEOUT"} {
 		t.Setenv(k, "")
 	}
 	cfg, err := config.Load()
@@ -20,22 +20,20 @@ func TestHTTPConfiguration(t *testing.T) {
 		t.Fatal("defaults", err)
 	}
 	t.Setenv("APP_ENV", "development")
-	if _, err := config.Load(); err == nil {
-		t.Fatal("missing JWT")
+	if cfg, err := config.Load(); err != nil || len(cfg.AllowedSenders) != 0 {
+		t.Fatal("empty sender list must deny all")
 	}
-	t.Setenv("JWT_SECRET", strings.Repeat("x", 32))
-	t.Setenv("JWT_ISSUER", "issuer")
-	t.Setenv("JWT_AUDIENCE", "audience")
+	t.Setenv("NOTIFICATION_ALLOWED_SENDERS", "okr-service, other-service")
 	os.Unsetenv("HTTP_REQUEST_TIMEOUT")
 	if err := os.WriteFile(".env", []byte("HTTP_ADDR=:8181\nHTTP_REQUEST_TIMEOUT=2s\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("HTTP_ADDR", ":8282")
 	cfg, err = config.Load()
-	if err != nil || !cfg.Development || cfg.HTTP.Addr != ":8282" || cfg.HTTP.RequestTimeout != 2*time.Second {
+	if err != nil || !cfg.Development || len(cfg.AllowedSenders) != 2 || cfg.AllowedSenders[1] != "other-service" || cfg.HTTP.Addr != ":8282" || cfg.HTTP.RequestTimeout != 2*time.Second {
 		t.Fatal("precedence", err)
 	}
-	for key, val := range map[string]string{"APP_ENV": "secret", "HTTP_ADDR": ":70000", "HTTP_REQUEST_TIMEOUT": "50s", "HTTP_READ_TIMEOUT": "secret", "HTTP_IDLE_TIMEOUT": "0s", "HTTP_MAX_BODY_BYTES": "0", "HTTP_MAX_IN_FLIGHT": "-1", "HTTP_WRITE_TIMEOUT": "58s", "JWT_SECRET": "secret"} {
+	for key, val := range map[string]string{"APP_ENV": "secret", "HTTP_ADDR": ":70000", "HTTP_REQUEST_TIMEOUT": "50s", "HTTP_READ_TIMEOUT": "secret", "HTTP_IDLE_TIMEOUT": "0s", "HTTP_MAX_BODY_BYTES": "0", "HTTP_MAX_IN_FLIGHT": "-1", "HTTP_WRITE_TIMEOUT": "58s", "NOTIFICATION_ALLOWED_SENDERS": "secret service"} {
 		t.Run(key, func(t *testing.T) {
 			t.Setenv(key, val)
 			if _, err := config.Load(); err == nil || strings.Contains(err.Error(), "secret") {

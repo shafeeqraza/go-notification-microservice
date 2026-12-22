@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -10,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 	"unicode/utf8"
 )
@@ -111,6 +113,19 @@ func validateBody(next http.HandlerFunc) http.HandlerFunc {
 		if err != nil || (checkJSON && (!utf8.Valid(body) || !json.Valid(body))) {
 			fail(w, 400)
 			return
+		}
+		if checkJSON {
+			var fields map[string]json.RawMessage
+			if json.Unmarshal(body, &fields) == nil {
+				for field := range fields {
+					switch strings.ToLower(field) {
+					case "source_service", "caller_id", "principal_id", "principal_type", "user_id":
+						fail(w, 400)
+						return
+					}
+				}
+			}
+			r.Body = io.NopCloser(bytes.NewReader(body))
 		}
 		next(w, r)
 	}

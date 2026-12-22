@@ -8,9 +8,9 @@ Run `go test -count=1 -v ./internal/config/tests` from the project root. The tes
 
 | Case | Input | Expected result |
 | --- | --- | --- |
-| Defaults | Empty environment mode, listener, request timeout and JWT secret. | Development is disabled and the default HTTP configuration loads. |
-| Missing JWT secret | Enable development without a secret. | Loading fails. |
-| Environment precedence | Provide valid JWT settings. Set `HTTP_ADDR=:8282` in the process. Set `HTTP_ADDR=:8181` and `HTTP_REQUEST_TIMEOUT=2s` in the local file. | Development is enabled. The process supplies port 8282 and the file supplies the two-second timeout. |
+| Defaults | Empty environment mode, listener, request timeout and sender allowlist. | Development is disabled and the default HTTP configuration loads. |
+| Empty allowlist | Enable development with no senders. | The application loads with no permitted senders. |
+| Environment precedence | Provide two allowed senders. Set `HTTP_ADDR=:8282` in the process. Set `HTTP_ADDR=:8181` and `HTTP_REQUEST_TIMEOUT=2s` in the local file. | Development is enabled. The process supplies port 8282 and the file supplies the two-second timeout. |
 
 Each of the following settings is tested separately. Loading must fail and the test secret must stay out of the error.
 
@@ -24,7 +24,7 @@ Each of the following settings is tested separately. Loading must fail and the t
 | `HTTP_MAX_BODY_BYTES` | `0` | Body limit must be positive. |
 | `HTTP_MAX_IN_FLIGHT` | `-1` | Capacity must be positive. |
 | `HTTP_WRITE_TIMEOUT` | `58s` | The header and write budgets together exceed the gateway timeout. |
-| `JWT_SECRET` | Six-character secret | Development requires at least 32 bytes. |
+| `NOTIFICATION_ALLOWED_SENDERS` | An ID with internal whitespace | Allowlisted service IDs must match exactly. |
 
 ### TestReadinessConfig
 

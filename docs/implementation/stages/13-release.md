@@ -58,6 +58,7 @@ Estimate `drain time in seconds = remaining sends / (sustainable sends per secon
 ## Acceptance checks
 
 - [ ] CI, migration rehearsal, integration tests and the failure matrix pass with linked evidence.
+- [ ] Review the [service-to-service mTLS checklist](04a-envoy-sidecar.md#service-to-service-mtls) for each deployed connection. Link identity checks, certificate rotation tests and rollback evidence.
 - [ ] Load reports show agreed percentile latency, error budget, provider quota compliance, drain time and shared database headroom.
 - [ ] Demonstrate backup restoration, rolling replacement and rollback without losing committed notifications or repeating completed channels.
 - [ ] Owners approve the operational runbook, duplicate risks, release thresholds and remaining limitations.

@@ -1,6 +1,6 @@
 # Notification service implementation plan
 
-Start with [Stage 01](stages/01-project-structure.md). Each guide covers one reviewable change. The [local demo](../../README.md) overlaps with stages 01, 03 and 04. Stage 02 has a tested PostgreSQL schema and migration command. The HTTP demo still returns static responses.
+Start with [Stage 01](stages/01-project-structure.md). Each guide covers one reviewable change. The [local demo](../../README.md) runs the Go API behind the shared Envoy image. Stage 02 has a tested PostgreSQL schema and migration command. Stage 04 verifies callers and enforces permissions on static responses. Stage 05 adds durable writes.
 
 ## Roadmap
 
@@ -9,7 +9,8 @@ Start with [Stage 01](stages/01-project-structure.md). Each guide covers one rev
 | [01 · Project structure and dependencies](stages/01-project-structure.md) | Keep business rules independent of drivers and transports. |
 | [02 · PostgreSQL schema and migrations](stages/02-postgresql.md) | Install and roll back the [notification schema](stages/notification-schema.svg), verify constraints and demonstrate isolation from the gateway. |
 | [03 · Configuration and HTTP endpoints](stages/03-http-configuration.md) | Define demo routes, environment settings and gateway timeouts. |
-| [04 · JWT authentication and authorization](stages/04-jwt-access.md) | Separate trusted senders from inbox owners and plan future gateway JWT integration. |
+| [04 · JWT authentication and authorization](stages/04-jwt-access.md) | Run the Notification Service behind Envoy and enforce sender and inbox permissions in Go. |
+| ↳ [04A · Reusable Envoy sidecar](stages/04a-envoy-sidecar.md) | Deliver one versioned image as part of Stage 04. Prove two services in different languages can use the same image with separate settings. |
 | [05 · Notification creation and transactional outbox](stages/05-acceptance.md) | Make a retried POST return one durable receipt. |
 | [06 · RabbitMQ publisher](stages/06-publisher.md) | Transfer committed work to one queue and verify routing. |
 | [07 · Delivery worker and acknowledgements](stages/07-worker.md) | Recover interrupted work and skip completed channels. |
@@ -20,19 +21,21 @@ Start with [Stage 01](stages/01-project-structure.md). Each guide covers one rev
 | [12 · Observability and graceful shutdown](stages/12-operations.md) | Detect bottlenecks and drain in-flight work. |
 | [13 · Integration testing and deployment](stages/13-release.md) | Prove recovery and scale before rollout. |
 
+**Revisit when the first service or gateway connects** — [Service-to-service mTLS checklist](stages/04a-envoy-sidecar.md#service-to-service-mtls). Today only the connection from Envoy to the Notification API uses mutual TLS.
+
 ## Agreed project settings
 
 - Use `notification-service` as the Go module name and follow the latest stable Go release.
 - Keep HTTP 8001, PostgreSQL 5433, RabbitMQ 5673 and management 15673 as environment-configurable local defaults.
 - The gateway times out after 60 seconds and supplies `X-Request-ID`. Omit the greeting in production. Defer API rate limiting.
-- The gateway does not issue JWTs yet. Stage 04 proposes the future contract and keeps local authentication available for testing.
+- Stage 04 uses a local development issuer until the Auth Service issues tokens. Each API replica gets an Envoy instance that verifies its audience. A future gateway forwards an appropriate access token.
 
 ## What happens to one request
 
 A trusted service wants to notify user `u-42` by push and email. The service supplies a finished subject and body, the recipient ID and the email address. The user gets one persistent inbox entry, even if a provider is unavailable.
 
-1. The gateway saves the original caller, request and idempotency key in its own PostgreSQL outbox. Its publisher calls the Go API over REST and can retry the same request.
-2. The API authenticates the caller and commits a receipt, inbox entry, two delivery records and one initial outbox event together. A matching replay returns the original ID.
+1. The gateway saves the original caller, request and idempotency key in its own PostgreSQL outbox. Its publisher calls the notification sidecar over REST with an access token for that caller and audience.
+2. Envoy verifies the JWT. The Go API authenticates Envoy over mutual TLS, authorizes the caller and commits a receipt, inbox entry, two delivery records and one initial outbox event together. A matching replay returns the original ID.
 3. The Go publisher polls committed events, publishes a reference to **one durable RabbitMQ queue** and records the broker confirmation.
 4. **One worker** initially processes both channel records independently. If push succeeds and SMTP needs another attempt, only email gets a new scheduled job. The worker acknowledges the original job after saving both decisions.
 5. Users retrieve their own inbox through the gateway. Read status is independent of provider acceptance. OneSignal handles device push. The initial scope has no SSE manager.
@@ -59,7 +62,7 @@ Keep **one Go application**. The startup code wires the components. Dependencies
 | --- | --- | --- |
 | Domain | Notification, channel, read state and valid delivery transitions | Pure Go rules with no transport, SQL or provider dependencies |
 | Application | Accept, list, mark read, publish due jobs, process deliveries and recover work | Defines small interfaces for storage, queue and provider operations |
-| Adapters | HTTP, JWT verification, PostgreSQL, AMQP, OneSignal and SMTP | Translate external formats and errors at the boundary |
+| Adapters | HTTP, authenticated identity headers, PostgreSQL, AMQP, OneSignal and SMTP | Translate external formats and errors at the boundary |
 | Startup | Configuration, connections, process lifecycle and concurrency limits | Chooses concrete adapters and wires use cases |
 
 A future gRPC adapter can invoke the same application operations. The gateway and notification service share one PostgreSQL instance and own separate schemas and transactions. A later database split should only change connection wiring and migration operations.
@@ -74,7 +77,7 @@ A future gRPC adapter can invoke the same application operations. The gateway an
 | One slow provider affects both channels | Apply provider deadlines and schedule delayed retries. Measure channel-specific queue age. | Consider separate queues only if measured contention prevents meeting the delivery target. |
 | Inbox reads slow down | Inspect indexed queries against realistic recipient sizes and clean up expired data in batches. | Page and count latency improve without starving writes. |
 
-One process and one shared database are initial constraints. Surviving host failures needs redundant deployments and tested database and broker recovery. [Stage 13](stages/13-release.md) defines how to measure that capability.
+Each API replica pairs one Go application process with one Envoy sidecar. Surviving host failures needs redundant deployments and tested database and broker recovery. [Stage 13](stages/13-release.md) defines how to measure that capability.
 
 ## Review process
 

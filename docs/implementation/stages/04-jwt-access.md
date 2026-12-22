@@ -1,69 +1,82 @@
 # 04 · JWT authentication and authorization
 
-[All stages](../README.md) · [Previous](03-http-configuration.md) · [Next](05-acceptance.md)
+[All stages](../README.md) · [Previous](03-http-configuration.md) · [Sidecar specification](04a-envoy-sidecar.md) · [Next](05-acceptance.md)
 
-**Goal** — Allow trusted services to create notifications and users to access only their own inboxes. The prerequisite is the route table and HTTP middleware from stage 03.
+**Status — implemented for local development.** Envoy authenticates JWTs. Go authorizes the verified principal. The [setup guide](../../../README.md) runs both containers and the development tools. Notification routes return static responses.
 
-## Proposed gateway contract
+**Goal** — Run the Notification Service as the first consumer of a reusable Envoy image. [Stage 04A](04a-envoy-sidecar.md) also verifies the same image with a Python consumer. No live Auth Service, API Gateway or second business service is needed.
 
-The gateway does not issue JWTs yet. Use local signed fixtures to test the service until the gateway adds issuance. Never treat an unsigned caller header as a verified principal. Keep protected production routes closed until a trusted authentication mechanism is available.
+```text
+Development token tool → client → Envoy :8001 → mutual TLS → notification-service :8101
+                                  verifies JWT                authorizes the operation
+```
 
-For future gateway integration, use `Authorization: Bearer <JWT>` and the [registered claim names in RFC 7519](https://www.rfc-editor.org/rfc/rfc7519#section-4.1). The following values and the subject format are proposals for integration.
+## 1. Build the shared image and development tools
 
-| Claim | Required by this proposal | Purpose |
+- Build the independently versioned `pmf-auth-sidecar` image using the [04A contract](04a-envoy-sidecar.md). Compose uses the local tag by default. Set `SIDECAR_IMAGE` to a digest-pinned reference after registry publication.
+- Add a multi-stage Dockerfile with a minimal non-root Linux API target and a separate tools target for `devkeys`, `devtoken`, dependency checks and migrations. Exclude `.env`, generated keys and certificates from Git and Docker build contexts.
+- In development only, `devkeys` generates an RSA-3072 signing pair, a public JWKS file and a separate local CA with distinct Envoy client and API server certificates. Use a separate certificate pair for each consumer. Restrict file permissions, refuse overwrites and keep the CA key exclusively in the tooling environment.
+- `devtoken` signs RS256 access tokens with `kid=pmf-auth-dev-01` and the [agreed claims](04a-envoy-sidecar.md#token-contract). Accept `service [id]` and `user [id]` with defaults `okr-service` and `user-123`. Give service fixtures `notifications:send` and user fixtures `notifications:read notifications:update`. Allow the test harness to select audiences. Emit only the token on standard output. Provide no issuance endpoint.
+
+## 2. Connect the containers
+
+| Component | Local configuration | Credentials |
 | --- | --- | --- |
-| `iss` | Yes | Trusted issuer, proposed `pmf-gateway` |
-| `aud` | Yes | Intended service, `notification-service` |
-| `sub` | Yes | Namespaced original caller, such as `service:okr-service` or `user:u-42` |
-| `exp` | Yes | Expiration time in Unix seconds |
-| `iat` | Yes | Issuance time in Unix seconds for checking token age |
-| `nbf` | Optional | Earliest permitted use in Unix seconds |
-| `jti` | Optional | Unique token ID for tracing or revocation |
+| Envoy | Publish `127.0.0.1:8001` to container port `8001`. Set audience `notification-service` and upstream `https://notification-service:8101`. | Public JWKS, CA certificate and its own client certificate and key |
+| Go API | Bind `HTTP_ADDR=:8101` inside the container. Leave this port unpublished. Set `NOTIFICATION_ALLOWED_SENDERS=okr-service`. | CA certificate, API server certificate and key, application dependency credentials |
+| PostgreSQL and RabbitMQ | Keep existing local ports, persistent volumes and explicit database bootstrap and migration workflow. Use Compose service names and container ports from the API. | Existing separate credentials |
 
-After signature verification, map the agreed `sub` prefix to a principal kind and pass the stable ID portion to storage. For example, `user:u-42` may read only recipient `u-42`. Authorize service identities against the sender policy. A refreshed JWT can change `jti` while the original service ID and `Idempotency-Key` remain stable.
+Use a dedicated Envoy-to-API network and a separate backend network. Only the API joins both. Mount each runtime credential read-only and pass only that container's settings. Keep signing keys out of both runtime containers. Keep native Go unit tests independent of Docker.
 
-## Local prototype and rollout
+Require mutual TLS on the private listener, including health checks. Verify the client certificate chain, client-auth usage and the exact expected sidecar identity. Envoy must verify the server certificate chain and DNS name. Reject plaintext, an untrusted certificate and another service's sidecar even when the same CA issued its certificate.
 
-The local prototype currently uses the private `token_use` claim and a plain subject. Keep those fixtures separate from the future gateway profile. Select one validation profile per environment and test the migration before switching issuers.
+Preserve the [Stage 03](03-http-configuration.md) public paths and responses. Allow anonymous GET and HEAD on the two health paths and the development greeting only. Production exposes only health paths with readiness 503 until durable acceptance is ready. Keep the existing 404 and 405 behavior for unknown paths and unsupported methods. Forward readiness over mTLS and fail it while draining or when the upstream is unavailable. Keep liveness independent of the database and broker.
 
-The demo uses HS256 with a local secret, issuer `pmf-gateway` and audience `notification-service`. For production, propose asymmetric signing. The gateway holds the private key and this service receives approved public keys. Pin the allowed algorithm and issuer per environment. Follow [RFC 8725 on JWT validation](https://www.rfc-editor.org/rfc/rfc8725#section-3).
+## 3. Authorize requests in Go
 
-## Files and responsibilities
+Replace `requireToken` and the in-process JWT verifier with a middleware that consumes the [trusted headers](04a-envoy-sidecar.md#identity-contract) after mTLS verification. Remove `JWT_SECRET` and legacy `token_use` handling. Keep JWT dependencies confined to tooling and tests.
 
-- `internal/auth/jwt.go` verifies the signature and required claims. A key resolver loads approved verification keys.
-- `internal/transport/http/auth.go` parses the header, enforces route access and passes a verified principal to the use case.
-- `internal/notification/application/principal.go` represents caller kind and ID without JWT library types. Business operations enforce permissions even if invoked later through gRPC.
-- `cmd/devtoken/main.go` stays local. Production exposes no token issuance route.
+Construct `Principal{Kind, ID, Scopes}`, attach it using a private context key and pass it explicitly into business operations. Keep reusable permission checks in the application layer so future transports enforce the same rules. Match complete scope names and sender IDs. An empty sender allowlist permits no sends.
 
-## Implementation sequence
+| Route under `/api/v1/notifications` | Caller | Required scope | Additional rule |
+| --- | --- | --- | --- |
+| POST collection | Service | `notifications:send` | Verified ID appears in `NOTIFICATION_ALLOWED_SENDERS` |
+| GET collection and `/unread-count` | User | `notifications:read` | Own inbox |
+| PATCH `/{id}/read` and `/read-all` | User | `notifications:update` | Own inbox |
 
-1. Configure the trust source, algorithm allowlist, audience, clock tolerance and token lifetime policy. Reject missing or insecure production configuration.
-2. Reject missing, duplicate, malformed or oversized authorization headers. Verify signature and claims before using any supplied identity.
-3. Map the verified subject to a typed principal. Reject an empty ID and unknown token kind. Ignore untrusted identity headers. Reject caller overrides in request bodies.
-4. Require a service principal with send permission for POST. Require a user principal for listing, counting and marking read. Pass the verified user ID into every inbox query and mutation.
-5. If using rotating public keys, cache a bounded set from a configured trusted endpoint, rate-limit refreshes and overlap old and new keys through token expiry. Never follow token-supplied key URLs.
-6. Keep authentication errors generic and record bounded reason categories. Defer caller rate limiting.
+Reject body fields that override the caller, including `source_service` and `caller_id`. Ignore identity overrides in query parameters and other headers. Keep `recipient_id` valid as the intended recipient on creation.
 
-## Errors and scaling
+- [Stage 05](05-acceptance.md) stores the verified service ID as `source_service`. Retries with refreshed tokens keep the same sender and `Idempotency-Key`.
+- [Stage 08](08-inbox.md) filters every read and update by verified user ID. Another user's item and a missing item both return 404.
+- [Stage 02](02-postgresql.md) assumes globally unique IDs. If IDs are tenant-local, extend the signed identity, trusted headers and storage keys with a verified tenant before production.
 
-| Condition | Result |
-| --- | --- |
-| Invalid, expired or unverifiable token | 401 with a Bearer challenge |
-| Valid token lacks route permission | 403 |
-| Valid user requests another user’s item | Same 404 as an absent item |
-| Verification infrastructure unavailable and no usable trusted key exists | Fail closed with 503 and alert |
+## 4. Migrate and verify
 
-Keep key caches replica-local with consistent trust settings. Avoid fetching keys on every request.
+Update `.env.example`, the root README and component test guides in the implementation change. Replace the legacy secret and gateway issuer settings. Reject all HS256 tokens at cutover and generate fresh fixtures. The demo still returns static responses and performs no notification writes.
 
-## Acceptance checks
+After configuring the local dependency passwords and making the sidecar image available, run the following commands in PowerShell. Generate keys only on the first run.
 
-- [ ] Exercise both caller types against every protected method. Public health routes work without credentials.
-- [ ] Reject bad signatures, unexpected algorithms, missing claims, wrong issuer or audience, duplicate headers and tokens outside the time window.
-- [ ] Attempts to spoof a subject via query, body or headers cannot change the trusted principal.
-- [ ] Simulate rotation, unknown keys and key service downtime. Check that logs contain no tokens or private claims.
+```powershell
+docker compose --profile tools build
+docker compose run --rm devkeys
+docker compose up -d --wait
+$api = 'http://127.0.0.1:8001/api/v1/notifications'
+$sender = docker compose run --rm devtoken service okr-service
+$user = docker compose run --rm devtoken user user-123
+Invoke-RestMethod -Method Post -Uri $api -Headers @{ Authorization = "Bearer $sender" }
+Invoke-RestMethod -Uri $api -Headers @{ Authorization = "Bearer $user" }
+```
 
-## Decisions for review
+### Acceptance checks
 
-Review the proposed subject format, production key distribution and allowed senders when gateway JWT support is scheduled. Follow [stage 02](02-postgresql.md) for identity scope. If a tenant is required, verify it before constructing the principal.
+- [x] Run `go mod verify`, `go test -count=1 ./...`, `go vet ./...` and `go build ./...`. Exercise authorization directly with no JWT, network or database dependencies.
+- [x] Validate Compose and the rendered Envoy config. Run the [two-consumer integration suite](04a-envoy-sidecar.md#prove-reuse-before-release) against the real image with disposable credentials.
+- [x] Test both caller types on every route. Verify 202 for authorized creation, 200 for authorized inbox calls, 401 for invalid authentication, 403 for insufficient scope or sender permission and 400 for body identity overrides.
+- [x] Preserve request IDs, response formats, size limits, overload handling, timeouts, readiness, graceful shutdown and production route isolation. Verify the API starts without JWT material.
+- [x] Record the tested image digest, test results and outstanding production work. Keep real traffic disconnected until trusted issuance, managed certificates and durable acceptance are verified.
+
+### Verification record
+
+On 2026-12-22 both consumers ran `pmf-auth-sidecar:1.0.0` from a single locally built Linux image. Run `python ../auth-sidecar/tests/run.py` to verify the exact image ID on each deployment. The [sidecar checks](04a-envoy-sidecar.md#prove-reuse-before-release) record the tested local ID. The isolated Compose stack also reached migration version 5 with a clean state and reported both PostgreSQL and RabbitMQ up. Remote JWKS, a registry release and managed certificate rotation remain future work.
 
 **Next stage** [05 · Notification creation and transactional outbox](05-acceptance.md)

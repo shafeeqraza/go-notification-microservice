@@ -2,6 +2,8 @@ package httpapi_test
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -11,9 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
-
-	"notification-service/internal/auth"
 	"notification-service/internal/config"
 	"notification-service/internal/health"
 	httpapi "notification-service/internal/transport/http"
@@ -72,64 +71,47 @@ func TestRoutes(t *testing.T) {
 }
 
 func TestNotificationAccess(t *testing.T) {
-	cfg := config.JWT{
-		Secret:   []byte("test-only-signing-key-for-notification-routes"),
-		Issuer:   "test-gateway",
-		Audience: "notification-service",
-	}
-	router := httpapi.NewRouter(config.Config{Development: true, HTTP: config.DefaultHTTP(), JWT: cfg})
+	router := httpapi.NewRouter(config.Config{Development: true, HTTP: config.DefaultHTTP(), AllowedSenders: []string{"okr-service"}})
 	const inbox = "/api/v1/notifications"
 
 	for _, tc := range []struct {
-		name, method, path, tokenUse string
-		want                         int
+		name, method, path, kind string
+		want                     int
 	}{
-		{"missing token", "GET", inbox, "", 401},
-		{"expired", "GET", inbox, auth.User, 401},
-		{"missing expiry", "GET", inbox, auth.User, 401},
-		{"wrong audience", "GET", inbox, auth.User, 401},
-		{"wrong issuer", "GET", inbox, auth.User, 401},
-		{"invalid signature", "GET", inbox, auth.User, 401},
-		{"wrong algorithm", "GET", inbox, auth.User, 401},
-		{"missing subject", "GET", inbox, auth.User, 401},
-		{"service cannot read", "GET", inbox, auth.Service, 403},
-		{"user cannot send", "POST", inbox, auth.User, 403},
-		{"create", "POST", inbox, auth.Service, 202},
-		{"list", "GET", inbox, auth.User, 200},
-		{"count", "GET", inbox + "/unread-count", auth.User, 200},
-		{"read", "PATCH", inbox + "/123/read", auth.User, 200},
-		{"read all", "PATCH", inbox + "/read-all", auth.User, 200},
+		{"missing identity", "GET", inbox, "", 401},
+		{"unverified transport", "GET", inbox, "user", 401},
+		{"unknown type", "GET", inbox, "robot", 401},
+		{"duplicate ID", "GET", inbox, "user", 401},
+		{"duplicate scopes", "GET", inbox, "user", 401},
+		{"missing scope", "GET", inbox, "user", 403},
+		{"wrong sender", "POST", inbox, "service", 403},
+		{"service cannot read", "GET", inbox, "service", 403},
+		{"service cannot count", "GET", inbox + "/unread-count", "service", 403},
+		{"service cannot patch", "PATCH", inbox + "/123/read", "service", 403},
+		{"service cannot patch all", "PATCH", inbox + "/read-all", "service", 403},
+		{"user cannot send", "POST", inbox, "user", 403},
+		{"create", "POST", inbox, "service", 202},
+		{"list", "GET", inbox, "user", 200},
+		{"count", "GET", inbox + "/unread-count", "user", 200},
+		{"read", "PATCH", inbox + "/123/read", "user", 200},
+		{"read all", "PATCH", inbox + "/read-all", "user", 200},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req := httptest.NewRequest(tc.method, tc.path, nil)
-			claims := jwt.MapClaims{
-				"iss": cfg.Issuer, "aud": cfg.Audience, "sub": "123",
-				"exp": time.Now().Add(time.Minute).Unix(), "token_use": tc.tokenUse,
+			if tc.kind != "" {
+				setPrincipal(req, tc.kind)
 			}
-			key := cfg.Secret
-			algorithm := jwt.SigningMethodHS256
 			switch tc.name {
-			case "expired":
-				claims["exp"] = time.Now().Add(-time.Minute).Unix()
-			case "missing expiry":
-				delete(claims, "exp")
-			case "wrong audience":
-				claims["aud"] = "other-service"
-			case "wrong issuer":
-				claims["iss"] = "other-issuer"
-			case "invalid signature":
-				key = []byte("different-test-only-key-for-this-request")
-			case "wrong algorithm":
-				algorithm = jwt.SigningMethodHS384
-			case "missing subject":
-				delete(claims, "sub")
-			}
-			if tc.tokenUse != "" {
-				token, err := jwt.NewWithClaims(algorithm, claims).SignedString(key)
-				if err != nil {
-					t.Fatal(err)
-				}
-				req.Header.Set("Authorization", "Bearer "+token)
+			case "unverified transport":
+				req.TLS = nil
+			case "duplicate ID":
+				req.Header.Add("X-PMF-Principal-ID", "other")
+			case "duplicate scopes":
+				req.Header.Add("X-PMF-Scopes", "notifications:send")
+			case "missing scope":
+				req.Header.Del("X-PMF-Scopes")
+			case "wrong sender":
+				req.Header.Set("X-PMF-Principal-ID", "other")
 			}
 			res := httptest.NewRecorder()
 			router.ServeHTTP(res, req)
@@ -142,9 +124,10 @@ func TestNotificationAccess(t *testing.T) {
 					for _, b := range []struct {
 						body string
 						want int
-					}{{"{}", tc.want}, {"{", 400}, {"{} {}", 400}, {strings.Repeat(" ", 65534) + "{}", tc.want}, {strings.Repeat("a", 65537), 413}} {
+					}{{`{"source_service":"other"}`, 400}, {`{"caller_id":"other"}`, 400}, {`{"recipient_id":"user-123"}`, tc.want}, {"{}", tc.want}, {"{", 400}, {"{} {}", 400}, {strings.Repeat(" ", 65534) + "{}", tc.want}, {strings.Repeat("a", 65537), 413}} {
 						payload := httptest.NewRequest(tc.method, tc.path, strings.NewReader(b.body))
 						payload.Header = req.Header.Clone()
+						payload.TLS = req.TLS
 						payload.ContentLength = -1
 						w := httptest.NewRecorder()
 						router.ServeHTTP(w, payload)
@@ -176,18 +159,12 @@ func (b waitingBody) Read([]byte) (int, error) {
 }
 
 func TestSaturatedDemo(t *testing.T) {
-	cfg := config.Config{Development: true, HTTP: config.DefaultHTTP(), JWT: config.JWT{Secret: []byte(strings.Repeat("a", 32)), Issuer: "issuer", Audience: "aud"}}
+	cfg := config.Config{Development: true, HTTP: config.DefaultHTTP(), AllowedSenders: []string{"okr-service"}}
 	cfg.HTTP.MaxInFlight = 1
 	router := httpapi.NewRouter(cfg)
-	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
-		"sub": "sender", "token_use": "service", "iss": "issuer", "aud": "aud", "exp": time.Now().Add(time.Minute).Unix(),
-	}).SignedString(cfg.JWT.Secret)
-	if err != nil {
-		t.Fatal(err)
-	}
 	post := func(body io.Reader) int {
 		r := httptest.NewRequest("POST", "/api/v1/notifications", body)
-		r.Header.Set("Authorization", "Bearer "+token)
+		setPrincipal(r, "service")
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
 		return w.Code
@@ -284,5 +261,18 @@ func TestReadinessCancellation(t *testing.T) {
 	case <-done:
 	case <-time.After(time.Second):
 		t.Fatal("checks ignored cancellation")
+	}
+}
+
+func setPrincipal(r *http.Request, kind string) {
+	// The network suite tests the real certificate exchange. Model verified TLS here.
+	r.TLS = &tls.ConnectionState{VerifiedChains: [][]*x509.Certificate{{{}}}}
+	r.Header.Set("X-PMF-Principal-Type", kind)
+	if kind == "service" {
+		r.Header.Set("X-PMF-Principal-ID", "okr-service")
+		r.Header.Set("X-PMF-Scopes", "notifications:send")
+	} else {
+		r.Header.Set("X-PMF-Principal-ID", "user-123")
+		r.Header.Set("X-PMF-Scopes", "notifications:read notifications:update")
 	}
 }

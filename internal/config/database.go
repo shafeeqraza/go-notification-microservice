@@ -92,7 +92,14 @@ func localURL(key, password, user, portKey, fallback string) (string, error) {
 	if secret == "" {
 		return "", errors.New("set " + key + " or " + password)
 	}
-	u := url.URL{Host: "127.0.0.1:" + port, User: url.UserPassword(user, secret), Scheme: "postgres", Path: "/pmf_master_db", RawQuery: "sslmode=disable"}
+	host := "127.0.0.1"
+	if os.Getenv("PMF_COMPOSE") == "true" {
+		host = "postgres"
+		if key == "RABBITMQ_URL" {
+			host = "rabbitmq"
+		}
+	}
+	u := url.URL{Host: host + ":" + port, User: url.UserPassword(user, secret), Scheme: "postgres", Path: "/pmf_master_db", RawQuery: "sslmode=disable"}
 	if key == "RABBITMQ_URL" {
 		u.Scheme, u.Path, u.RawQuery = "amqp", "/", ""
 	}
