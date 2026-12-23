@@ -1,4 +1,4 @@
-package main
+package devkeys
 
 import (
 	"crypto/tls"
@@ -13,10 +13,10 @@ import (
 func TestDevKeys(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("JWT_KEY_ID", "local-1")
-	if err := generate(dir, []string{"notification-service", "okr-service"}); err != nil {
+	if err := Generate(dir, []string{"notification-service", "okr-service"}); err != nil {
 		t.Fatal(err)
 	}
-	if generate(dir, []string{"notification-service"}) == nil {
+	if Generate(dir, []string{"notification-service"}) == nil {
 		t.Fatal("replaced existing keys")
 	}
 	read := func(name string) []byte {

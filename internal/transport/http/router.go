@@ -1,16 +1,12 @@
 package httpapi
 
 import (
-	"context"
-	"encoding/json"
 	"io"
 	"net/http"
-	"sync/atomic"
-	"time"
-
 	"notification-service/internal/config"
 	"notification-service/internal/health"
 	"notification-service/internal/notification/application"
+	"sync/atomic"
 )
 
 type Router struct {
@@ -19,10 +15,6 @@ type Router struct {
 }
 
 func (r *Router) Drain() { r.draining.Store(true) }
-
-func NewRouter(cfg config.Config) *Router {
-	return NewRouterWithChecks(cfg, health.New(cfg.Readiness.PostgresURL, cfg.Readiness.RabbitMQURL))
-}
 
 // NewRouterWithChecks lets callers supply independent dependency probes.
 func NewRouterWithChecks(cfg config.Config, checks health.Checks) *Router {
@@ -68,50 +60,4 @@ func NewRouterWithChecks(cfg config.Config, checks health.Checks) *Router {
 	}
 	router.Handler = Observe(mux)
 	return router
-}
-
-func text(status int, body string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.WriteHeader(status)
-		io.WriteString(w, body)
-	}
-}
-
-func (router *Router) readiness(development bool, checks health.Checks) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Content-Type", "application/json")
-		if router.draining.Load() {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			io.WriteString(w, `{"status":"not_ready"}`)
-			return
-		}
-
-		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
-		defer cancel()
-		pg := make(chan bool, 1)
-		go func() { pg <- checks.Postgres(ctx) }()
-		mqUp := checks.RabbitMQ(ctx)
-		pgUp := <-pg
-
-		// The demo serves static responses. Production cannot accept durable work yet.
-		status, code := "ready", http.StatusOK
-		if !development || router.draining.Load() {
-			status, code = "not_ready", http.StatusServiceUnavailable
-		}
-		w.WriteHeader(code)
-		json.NewEncoder(w).Encode(map[string]string{
-			"status":     status,
-			"postgresql": dependencyStatus(pgUp),
-			"rabbitmq":   dependencyStatus(mqUp),
-		})
-	}
-}
-
-func dependencyStatus(up bool) string {
-	if up {
-		return "up"
-	}
-	return "down"
 }

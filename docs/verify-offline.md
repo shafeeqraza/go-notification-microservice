@@ -81,9 +81,12 @@ Replace `review-` with one printed request ID to follow a single request. A reje
 | --- | --- |
 | Connection refused | Check `docker compose ps`, the published loopback port and Docker Desktop. Inspect `docker compose logs --tail 50 envoy notification-service` for startup failures. |
 | 404 on every notification route | Check development mode and [the deployed route list](../deploy/routes.json). Production exposes only health routes. |
-| Unexpected 401 | Mint a fresh token, check the local clock and ensure issuer, audience, key ID and mounted JWKS match the signer. See [devtoken](../cmd/devtoken/main.go). |
+| Unexpected 401 | Mint a fresh token, check the local clock and ensure issuer, audience, key ID and mounted JWKS match the signer. See [the development issuer](../internal/devtools/devtoken/devtoken.go). |
 | Unexpected 403 | Check caller type, scope and sender allowlist in [the authorization policy](../internal/notification/application/authorization.go). |
 | Unhealthy Envoy or 503 | Check the API listener, certificate expiry, shared CA, server DNS name and assigned sidecar URI in [Compose](../compose.yaml) and [the TLS checks](../internal/transport/http/tls.go). Keep certificate verification enabled. |
 | Missing key files | Check `PMF_KEY_DIR`. Generate keys only in a fresh directory with the cached devkeys image. Recreate both containers together after switching directories. |
 
 For cached Go tests, run `go test -count=1 ./...` with `$env:GOPROXY = 'off'` in a separate PowerShell session. The full cross-language suite builds additional containers and may require network access. Stop only services you started for this walkthrough with `docker compose stop envoy notification-service`.
+
+
+For the refactor, compare the [per-case results](../test.md) and [architecture walkthrough](architecture.md) with a local run.

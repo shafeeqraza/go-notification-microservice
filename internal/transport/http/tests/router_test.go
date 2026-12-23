@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -20,7 +21,7 @@ import (
 
 func TestRoutes(t *testing.T) {
 	for _, dev := range []bool{false, true} {
-		router := httpapi.NewRouter(config.Config{Development: dev, HTTP: config.DefaultHTTP()})
+		router := newTestRouter(config.Config{Development: dev, HTTP: config.DefaultHTTP()})
 		for _, tc := range []struct {
 			method, path string
 			prod, demo   int
@@ -38,28 +39,30 @@ func TestRoutes(t *testing.T) {
 			{"PATCH", "/api/v1/notifications/1/read", 404, 401, ""},
 			{"PATCH", "/api/v1/notifications/read-all", 404, 401, ""},
 		} {
-			w := httptest.NewRecorder()
-			r := httptest.NewRequest(tc.method, tc.path, nil)
-			r.Header.Set("X-Request-ID", "gateway-1")
-			router.ServeHTTP(w, r)
-			if tc.path == "/health/ready" {
-				var body map[string]string
-				if json.Unmarshal(w.Body.Bytes(), &body) != nil || body["postgresql"] != "down" || body["rabbitmq"] != "down" {
-					t.Error("missing credentials must report both dependencies down")
+			t.Run(fmt.Sprintf("development_%t_%s_%s", dev, tc.method, strings.ReplaceAll(strings.Trim(tc.path, "/"), "/", "_")), func(t *testing.T) {
+				w := httptest.NewRecorder()
+				r := httptest.NewRequest(tc.method, tc.path, nil)
+				r.Header.Set("X-Request-ID", "gateway-1")
+				router.ServeHTTP(w, r)
+				if tc.path == "/health/ready" {
+					var body map[string]string
+					if json.Unmarshal(w.Body.Bytes(), &body) != nil || body["postgresql"] != "down" || body["rabbitmq"] != "down" {
+						t.Error("missing credentials must report both dependencies down")
+					}
 				}
-			}
-			want := tc.prod
-			if dev {
-				want = tc.demo
-			}
-			if w.Code != want || w.Header().Get("X-Request-ID") != "gateway-1" || want == 405 && w.Header().Get("Allow") == "" || want == 200 && tc.body != "" && w.Body.String() != tc.body {
-				t.Errorf("%s %s: %d %s", tc.method, tc.path, w.Code, w.Body)
-			}
-			if tc.path != "/health/live" || want != 200 {
-				if w.Header().Get("Content-Type") != "application/json" || !json.Valid(w.Body.Bytes()) {
-					t.Error("expected JSON", tc.path)
+				want := tc.prod
+				if dev {
+					want = tc.demo
 				}
-			}
+				if w.Code != want || w.Header().Get("X-Request-ID") != "gateway-1" || want == 405 && w.Header().Get("Allow") == "" || want == 200 && tc.body != "" && w.Body.String() != tc.body {
+					t.Errorf("%s %s: %d %s", tc.method, tc.path, w.Code, w.Body)
+				}
+				if tc.path != "/health/live" || want != 200 {
+					if w.Header().Get("Content-Type") != "application/json" || !json.Valid(w.Body.Bytes()) {
+						t.Error("expected JSON", tc.path)
+					}
+				}
+			})
 		}
 		router.Drain()
 		w := httptest.NewRecorder()
@@ -71,7 +74,7 @@ func TestRoutes(t *testing.T) {
 }
 
 func TestNotificationAccess(t *testing.T) {
-	router := httpapi.NewRouter(config.Config{Development: true, HTTP: config.DefaultHTTP(), AllowedSenders: []string{"okr-service"}})
+	router := newTestRouter(config.Config{Development: true, HTTP: config.DefaultHTTP(), AllowedSenders: []string{"okr-service"}})
 	const inbox = "/api/v1/notifications"
 
 	for _, tc := range []struct {
@@ -161,7 +164,7 @@ func (b waitingBody) Read([]byte) (int, error) {
 func TestSaturatedDemo(t *testing.T) {
 	cfg := config.Config{Development: true, HTTP: config.DefaultHTTP(), AllowedSenders: []string{"okr-service"}}
 	cfg.HTTP.MaxInFlight = 1
-	router := httpapi.NewRouter(cfg)
+	router := newTestRouter(cfg)
 	post := func(body io.Reader) int {
 		r := httptest.NewRequest("POST", "/api/v1/notifications", body)
 		setPrincipal(r, "service")
@@ -275,4 +278,9 @@ func setPrincipal(r *http.Request, kind string) {
 		r.Header.Set("X-PMF-Principal-ID", "user-123")
 		r.Header.Set("X-PMF-Scopes", "notifications:read notifications:update")
 	}
+}
+
+func newTestRouter(cfg config.Config) *httpapi.Router {
+	unavailable := func(context.Context) bool { return false }
+	return httpapi.NewRouterWithChecks(cfg, health.Checks{Postgres: unavailable, RabbitMQ: unavailable})
 }

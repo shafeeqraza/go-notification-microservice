@@ -4,6 +4,8 @@ See the [13-stage implementation plan](docs/implementation/README.md) for the pr
 
 The Linux containers run the Go API behind the [reusable Envoy sidecar](docs/implementation/stages/04a-envoy-sidecar.md). Envoy verifies access tokens. The API accepts the assigned Envoy client certificate over mutual TLS and authorizes each request. **The demo POST returns a static 202 without storing or sending anything.** Keep real traffic disconnected until durable acceptance and production trust are ready.
 
+Follow [one POST from port 8001 to the Go handler and back](docs/request-walkthrough.md) to see which files run at startup, which functions run on each request and where to set breakpoints.
+
 ## Run locally
 
 See [Verify Stage 04 offline](docs/verify-offline.md) for a no-download restart, manual authorization checks and request tracing in PowerShell.
@@ -141,7 +143,8 @@ internal/
   postgres/tests/             Pool tests and tests.md
   transport/http/
     auth.go                   Verified sidecar identity and permissions
-    middleware.go             Request IDs, logs, recovery and resource limits
+    middleware.go             Request IDs, logs and recovery
+    limits.go, deadline.go     Concurrency, body limits and timeouts
     router.go                 Routes and static handlers
     server.go                 HTTP listener and shutdown
     tests/                    Router and middleware tests with tests.md
@@ -151,3 +154,6 @@ compose.yaml                  Envoy, API, local dependencies and volumes
 .env.example                  Configuration template
 go.mod, go.sum                Go dependencies and checksums
 ```
+
+
+See the [architecture](docs/architecture.md), [contributor rules](AGENTS.md) and [test results](test.md).

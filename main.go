@@ -7,8 +7,8 @@ import (
 	"os/signal"
 	"syscall"
 
+	"notification-service/internal/bootstrap"
 	"notification-service/internal/config"
-	httpapi "notification-service/internal/transport/http"
 )
 
 func main() {
@@ -18,7 +18,7 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := httpapi.Run(ctx, cfg); err != nil {
+	if err := bootstrap.Run(ctx, cfg); err != nil {
 		log.Fatal(err)
 	}
 }

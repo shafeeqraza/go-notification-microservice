@@ -14,8 +14,7 @@ import (
 )
 
 // Run binds the configured address and serves until cancellation.
-func Run(ctx context.Context, cfg config.Config) error {
-	router := NewRouter(cfg)
+func Run(ctx context.Context, cfg config.Config, router *Router) error {
 	ln, err := net.Listen("tcp", cfg.HTTP.Addr)
 	if err != nil {
 		return errors.New("cannot bind HTTP_ADDR, check the address and port availability")

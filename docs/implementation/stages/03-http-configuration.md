@@ -32,7 +32,7 @@ The local demo serves fixed responses and makes no database changes. The access 
 | --- | --- |
 | `internal/config/config.go` and tests | Load typed settings once, apply defaults, validate enabled features |
 | `internal/transport/http/router.go` and tests | Method-specific routes and exact root match |
-| `internal/transport/http/middleware.go` | Request IDs, size limits, deadlines, safe recovery and structured access summaries |
+| `internal/transport/http/{middleware,limits,deadline}.go` | Request IDs, size limits, deadlines, safe recovery and structured access summaries |
 | `main.go` and `.env.example` | Configure the server, document names, start and stop it |
 
 Use process environment values first, then a local `.env`, then documented nonsecret defaults. Keep secrets out of flags and error responses. Group settings by HTTP, JWT, database, broker, worker and providers. Require credentials only for enabled features. A production configuration must reject demo handlers.

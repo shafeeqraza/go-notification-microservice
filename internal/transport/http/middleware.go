@@ -1,19 +1,14 @@
 package httpapi
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"regexp"
-	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 type requestIDKey struct{}
@@ -80,93 +75,4 @@ func Observe(next http.Handler) http.HandlerFunc {
 			out.status = 200
 		}
 	}
-}
-
-// Guard bounds concurrent work and request body size before authentication.
-func Guard(slots chan struct{}, limit int64, next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case slots <- struct{}{}:
-			defer func() { <-slots }()
-		default:
-			fail(w, 503)
-			return
-		}
-		if r.ContentLength > limit {
-			fail(w, 413)
-			return
-		}
-		r.Body = http.MaxBytesReader(w, r.Body, limit)
-		next(w, r)
-	}
-}
-
-func validateBody(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		body, err := io.ReadAll(r.Body)
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			fail(w, 413)
-			return
-		}
-		checkJSON := (r.Method == "POST" || r.Method == "PATCH") && len(body) > 0
-		if err != nil || (checkJSON && (!utf8.Valid(body) || !json.Valid(body))) {
-			fail(w, 400)
-			return
-		}
-		if checkJSON {
-			var fields map[string]json.RawMessage
-			if json.Unmarshal(body, &fields) == nil {
-				for field := range fields {
-					switch strings.ToLower(field) {
-					case "source_service", "caller_id", "principal_id", "principal_type", "user_id":
-						fail(w, 400)
-						return
-					}
-				}
-			}
-			r.Body = io.NopCloser(bytes.NewReader(body))
-		}
-		next(w, r)
-	}
-}
-
-// Handlers must honor cancellation. Reject late results before committing a response.
-// Deadline propagates a processing budget and rejects late results.
-func Deadline(timeout time.Duration, next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), timeout)
-		defer cancel()
-		if ctx.Err() != nil {
-			fail(w, 503)
-			return
-		}
-		out := &deadlineWriter{ResponseWriter: w, ctx: ctx}
-		next(out, r.WithContext(ctx))
-		if !out.committed && ctx.Err() != nil {
-			fail(w, 503)
-		}
-	}
-}
-
-type deadlineWriter struct {
-	http.ResponseWriter
-	ctx       context.Context
-	committed bool
-}
-
-func (w *deadlineWriter) WriteHeader(status int) {
-	if !w.committed && w.ctx.Err() == nil {
-		w.committed = true
-		w.ResponseWriter.WriteHeader(status)
-	}
-}
-func (w *deadlineWriter) Write(b []byte) (int, error) {
-	if !w.committed {
-		w.WriteHeader(200)
-	}
-	if !w.committed {
-		return 0, w.ctx.Err()
-	}
-	return w.ResponseWriter.Write(b)
 }

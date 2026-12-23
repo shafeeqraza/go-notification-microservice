@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"notification-service/internal/bootstrap"
 	"notification-service/internal/config"
 	httpapi "notification-service/internal/transport/http"
 )
@@ -42,7 +43,7 @@ func TestSlowRequests(t *testing.T) {
 	ln := listener(t)
 	h := config.DefaultHTTP()
 	h.Addr = ln.Addr().String()
-	if err := httpapi.Run(t.Context(), config.Config{HTTP: h}); err == nil {
+	if err := bootstrap.Run(t.Context(), config.Config{HTTP: h}); err == nil {
 		t.Fatal("occupied port")
 	}
 	h.ReadHeaderTimeout = 100 * time.Millisecond

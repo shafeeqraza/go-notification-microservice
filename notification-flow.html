@@ -122,6 +122,103 @@ footer {border-top:1px solid var(--line)}
   .actions .select:first-child{grid-column:1/-1}#scenario,#channels{width:100%}
   .info h2{font-size:20px}
 }
+[hidden]{display:none!important}
+.builder,.chapters,.editorActions,.tabs{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.builder{padding:10px 0}
+.builder select,.chapters select,#editor select{appearance:auto;padding:0 9px;font-size:13px;height:34px;max-width:100%}
+.builder button,.chapters button,.tabs button{font-weight:600;color:#2348b0;background:#edf2ff;padding:8px 11px;font-size:13px}
+.builder button:hover,.chapters button:hover,.tabs button:hover{background:#dce6ff}
+#endpoint{flex:1;font:13px var(--mono);color:#1c419f}
+#reset{background:none;color:var(--muted)}
+.chapters{padding:9px 0;gap:14px;font-size:13px;color:#425375}
+.chapters label,.fields label{display:flex;align-items:center;gap:4px}
+input[type=checkbox]{accent-color:var(--blue)}
+#compare{margin-left:auto}
+#fix{color:#006c57;background:#ddf6ed}
+#editor{width:min(735px,96vw)}
+#editor label{font-size:13px;font-weight:600;color:#384c6a}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:15px 0}
+.fields label{align-items:stretch;flex-direction:column;min-width:0}
+.fields input,textarea{border:1px solid #ccd7ea;border-radius:8px;padding:8px;font:13px var(--mono);color:#172541;min-width:0}
+textarea{width:100%;resize:vertical;display:block;margin:6px 0;line-height:1.45}
+.editorActions{margin-top:14px;justify-content:flex-end}
+#preview{padding:11px 14px;margin-top:12px;background:#f2f6fc;border-radius:9px;font-size:13px}
+#tokenChecks{font-size:12px;max-height:145px;overflow:auto}
+#editor .editorActions{position:sticky;bottom:-25px;background:white;border-top:1px solid var(--line);padding:10px 0}
+#editor .editorActions button{font-size:13px}
+@media(max-width:760px){#editor .editorActions{bottom:-16px;gap:4px}#editor .editorActions button{padding:7px;font-size:12px}}
+#editError{color:#a92712;font-size:14px}
+.tabs{gap:4px;justify-content:flex-start;margin-bottom:9px}
+.tabs button{color:#465674;font-size:12px;background:transparent;padding:5px 8px}
+.tabs button[aria-pressed=true]{color:#1746c0;background:#e0ebff}
+#detailBody{max-height:125px;overflow:auto}
+#detailTitle{overflow-wrap:anywhere}
+#detailTabs{margin:0 0 7px}
+#detailTabs button{padding:4px 7px}
+#scenario{width:clamp(220px,23vw,350px)}
+.map{min-height:322px}
+.chapters.bounds{width:100%}
+#sourceLine{white-space:pre-wrap}
+#sourceLine summary{cursor:pointer;color:#305290;font-weight:600;overflow-wrap:anywhere}
+#sourceLine code{display:block;white-space:pre-wrap;font-size:12px;padding:6px 0}
+#chapter{max-width:190px}
+#track i.fault.planned{background:#e96635}
+#track i.backoff.planned{background:#eda625}
+#track i.recovery.planned{background:#86cbbc}
+.builder button,.actions button{white-space:nowrap}
+@media(min-width:761px){
+  .chapters{padding:6px 0}
+  .detail{height:186px;display:flex;flex-direction:column}
+  .detail pre{flex:1;min-height:0;font-size:clamp(12px,1vw,14px);line-height:1.4}
+  .info{min-height:195px}
+  .map:not(.planned){min-height:302px}
+}
+@media(max-width:760px){
+  .chapters.bounds{display:flex;gap:5px 8px}
+  #chapter{max-width:172px}
+  #compare{margin-left:0}
+  .chapters label{font-size:11px}
+  .ledger div{min-width:0}
+  .info{min-width:0;overflow-wrap:anywhere}
+  .ledger{grid-template-columns:1fr 1fr}
+  .ledger strong{overflow-wrap:anywhere}
+  .request{max-width:60%}
+  .actions{min-width:0}
+  .actions .select{min-width:0}
+  #scenario{max-width:100%}
+  .fields input{width:100%}
+}
+
+.map.planned{min-height:420px;border:2px dashed #b5c7ea}
+#stageBadge{position:absolute;right:4%;top:16px;padding:5px 9px;border-radius:6px;font-weight:650;font-size:12px;color:#066a59;background:#def5ee}
+.planned #stageBadge,.transaction #stageBadge{color:#214dbc;background:#e3eaff}
+#track i.planned{background:#bfcef1}
+#track i.planned.current{background:var(--blue)}
+.detail{padding:10px 13px}
+.info{gap:3%;grid-template-columns:1fr 1.12fr}
+#sourceLine{font:12px/1.5 var(--mono);color:#526585;overflow-wrap:anywhere;margin-top:8px}
+#requestId{font-size:12px}
+#scene{touch-action:pan-y}
+@media(max-width:1150px){header .bounds{flex-wrap:wrap}.actions{flex-wrap:wrap}#scenario{width:240px}.brand{gap:7px}}
+@media(max-width:760px){
+  .builder{display:grid;grid-template-columns:1fr auto auto;gap:5px}
+  .builder select,.builder button{font-size:12px;padding:6px;min-width:0}
+  #endpoint{grid-column:1/-1;grid-row:1;width:100%;font-size:11px}
+  .map{min-height:399px}.map.planned{min-height:555px}
+  #stageBadge{top:7px;font-size:10px;padding:4px}
+  .chapters{gap:5px 9px;font-size:12px}.chapters button{padding:6px;font-size:12px}
+  #chapter{height:29px;font-size:12px}
+  #inspect{position:absolute;top:28px;white-space:nowrap}
+  .request{gap:5px}#requestId{font-size:10px;padding-left:5px}
+  .actions{display:grid;grid-template-columns:1fr auto auto}
+  #scenario{width:100%;min-width:0}.actions .select:first-child{min-width:0;grid-column:auto}
+  .actions .select:nth-child(2){grid-row:2;grid-column:1/-1}
+  #send{grid-row:1;grid-column:2/-1}
+  .fields{grid-template-columns:1fr}
+  .info{display:block}.ledger div{flex-wrap:wrap}
+  #detailBody{max-height:210px}
+}
+@media(max-width:420px){#endpoint{font-size:10px}.tabs{gap:1px}#detailTabs button{font-size:11px;padding:5px}.brand h1{font-size:16px}}
 </style>
 </head>
 <body>
@@ -136,16 +233,16 @@ footer {border-top:1px solid var(--line)}
       </div>
       <div class="row actions">
         <div class="select">
-          <select id="scenario" aria-label="Delivery scenario">
+          <select id="scenario" title="Choose a successful request or failure scenario" aria-label="Delivery scenario">
             <option value="normal">Normal delivery</option>
-            <optgroup label="Gateway outbox">
+            <optgroup label="Caller retries">
               <option value="beforeCommit">Go crash before commit</option>
-              <option value="gatewayDB">Gateway write fails</option>
-              <option value="gatewayCrash">Gateway crash before POST</option>
-              <option value="gatewayAck">Crash after HTTP ACK</option>
-              <option value="gatewayLimit">HTTP retry limit</option>
+              <option value="connectFail">Database connection fails</option>
+              <option value="restart">Go restart before saving</option>
+              <option value="callerCrash">Caller loses receipt on restart</option>
+              <option value="retryLimit">HTTP retry limit</option>
               <option value="goRate">Go requests backoff</option>
-              <option value="rateLimit">Gateway rate limit</option>
+              <option value="rateLimit">Sender rate limit</option>
             </optgroup>
             <optgroup label="Notification API">
               <option value="dbDown">DB down during request</option>
@@ -160,7 +257,7 @@ footer {border-top:1px solid var(--line)}
               <option value="broker">RabbitMQ offline</option>
               <option value="routing">Unroutable job</option>
               <option value="confirmLost">Lost publish confirmation</option>
-              <option value="malformed">Malformed queue message</option>
+              <option value="queueMalformed">Malformed queue message</option>
             </optgroup>
             <optgroup label="Worker and providers">
               <option value="lease">Worker crash before send</option>
@@ -182,32 +279,48 @@ footer {border-top:1px solid var(--line)}
           </select>
           <canvas data-icon="down"></canvas>
         </div>
-        <button class="primary" id="send" title="Start a new simulated request"><canvas data-icon="send"></canvas>Send request</button>
+        <button class="primary" id="send" title="Run the selected offline simulation"><canvas data-icon="send"></canvas>Send request</button>
       </div>
     </div>
   </header>
+<section class="builder bounds" aria-label="Simulated request">
+  <select id="caller" aria-label="Caller">
+    <option>Postman</option><option>Client application</option><option>OKR Service</option><option>User Service</option><option>Unknown service</option><option>API Gateway · planned</option>
+  </select>
+  <select id="endpoint" aria-label="HTTP method and endpoint"></select>
+  <button id="edit">Edit request & JWT</button>
+  <button id="reset">Reset</button>
+</section>
   <section class="map" aria-label="Notification service architecture">
-    <canvas id="scene" role="img" aria-label="The API Gateway stores each request before its publisher calls Go. Missing acknowledgements trigger delayed retries with the same key. Go commits the notification and delivery job before returning 202. One RabbitMQ worker records provider results before acknowledging."></canvas>
+    <canvas id="scene" role="img" aria-label="Go commits the notification in PostgreSQL, then sends 202 through Envoy to the caller. Delivery runs independently."></canvas>
+    <span id="stageBadge"></span>
     <div class="row request">
       <span id="state" class="status"></span><span id="requestId"></span>
       <button id="inspect" hidden>Jump to failure</button>
     </div>
   </section>
   <aside class="ledger" aria-label="Processing status">
-      <div>Gateway outbox<strong id="ingressStatus"></strong></div>
+      <div>Notification<strong id="ingressStatus"></strong></div>
       <div>Delivery outbox<strong id="outboxStatus"></strong></div>
       <div>Push<strong id="pushStatus"></strong></div>
       <div>Email<strong id="emailStatus"></strong></div>
   </aside>
   <footer>
     <div class="bounds">
+<nav class="bounds chapters" aria-label="Timeline navigation">
+  <select id="chapter" aria-label="Jump to phase"></select>
+  <label><input id="stopFault" type="checkbox" checked> Pause on failure</label>
+  <label><input id="stopResponse" type="checkbox" checked> Pause at response</label>
+  <button id="fix" hidden>Fix and retry</button>
+  <button id="compare">Compare success</button>
+</nav>
       <section class="info" aria-live="polite" aria-atomic="true">
         <div>
           <div class="eyebrow"><span id="step"></span><span id="phase"></span></div>
           <h2 id="title"></h2>
-          <p id="caption"></p>
+          <p id="caption"></p><details id="sourceLine"><summary id="location"></summary><code id="excerpt"></code></details>
         </div>
-        <div class="detail">
+        <div class="detail"><div class="tabs" id="detailTabs"><button data-tab="execution">Execution</button><button data-tab="request">Request</button><button data-tab="validation">Validation</button><button data-tab="response">Response</button></div>
           <header><canvas data-icon="code"></canvas><span id="detailTitle"></span></header>
           <pre id="detailBody"></pre>
         </div>
@@ -234,26 +347,41 @@ footer {border-top:1px solid var(--line)}
     </div>
   </footer>
 </main>
+<dialog id="editor" aria-labelledby="editTitle">
+  <header><h2 id="editTitle">Request builder</h2><button id="cancelEdit">Close</button></header>
+  <p>Offline simulation · Use sample data only. Times are seconds relative to issuance. Each run uses a synthetic signature.</p>
+  <div class="fields">
+    <label>Authorization header<select id="authShape"></select></label>
+    <label>Simulated time since issuance (s)<input type="number" min="0" step="1" id="clock"></label>
+    <label>Signing key<select id="signer"><option value="trusted">Trusted development key</option><option value="wrong">Other key</option><option value="invalid">Invalid signature</option></select></label>
+    <label>Allowed sender IDs, comma separated<input id="senders" spellcheck="false"></label>
+  </div>
+  <div class="row tabs" id="editorTabs"><button data-pane="headersPane">Headers</button><button data-pane="claimsPane">JWT payload</button><button data-pane="bodyPane">Request body</button></div>
+  <div id="headersPane" hidden><label>JWT header · JSON<textarea id="jwtHeader" rows="5"></textarea></label>
+    <label class="row"><input type="checkbox" id="spoof"> Include forged X-PMF identity headers</label></div>
+  <div id="claimsPane"><label>Claims · edit or delete fields<textarea id="claims" rows="10"></textarea></label>
+    <p><code>iss</code> issuer · <code>aud</code> destination · <code>sub</code> caller · <code>scope</code> permissions · <code>iat</code> issued · <code>exp</code> expires · <code>nbf</code> active from</p></div>
+  <div id="bodyPane" hidden><label>Request body<textarea id="payload" rows="8"></textarea></label></div>
+  <section id="preview" aria-label="Simulated checks"><strong>Validation preview</strong><pre id="tokenChecks"></pre></section>
+  <div id="editError" role="alert"></div>
+  <div class="row editorActions"><button id="advance">Advance 16 min</button><button id="restoreToken">Reset token</button><button id="tamper">Modify after signing</button><button id="issue" class="primary">Issue simulated JWT</button></div>
+</dialog>
 <dialog id="guide" aria-labelledby="guideTitle">
   <header><h2 id="guideTitle">Who retries the request?</h2><form method="dialog"><button>Close</button></form></header>
-  <h3>1. The gateway persists the request</h3>
-  <p>Authenticate the caller and store the original identity, idempotency key, payload and fingerprint in <code>gateway.outbox_events</code>. Enforce uniqueness per caller and key. Return <strong>202 + request ID</strong> after commit. Before that receipt, the caller retries the same request on transient errors. A changed payload under the same key gets 409.</p>
-  <h3>2. The gateway publisher waits for Go’s ACK</h3>
-  <p>Claim due rows with a short lease. Commit the claim before sending HTTP. Reuse the exact payload, caller identity and key. Reclaim expired leases after a crash.</p>
-  <table aria-label="Gateway publisher response handling">
-    <tr><th>202 + valid notification ID</th><td>Save the ID and mark the claimed gateway row acknowledged atomically. Only the current lease owner may close it.</td></tr>
-    <tr><th>No valid ACK, timeout, 429 or 5xx</th><td>Save the attempt count, error and next_attempt_at. Retry with the same key. Honor Retry-After as a minimum.</td></tr>
-    <tr><th>401</th><td>Refresh service credentials once. Flag persistent authentication failures for review.</td></tr>
-    <tr><th>400, 403, 409</th><td>Hold the request for review. Stop automatic retries.</td></tr>
+  <h3>1. Go saves the notification</h3>
+  <p>Envoy verifies the token and forwards the request. The Go Notification Service checks permissions. In the planned Stage 05 handler, Go saves the receipt, inbox entry, channel rows and delivery job in one PostgreSQL transaction. The current Stage 04 handler returns a demo response.</p>
+  <h3>2. Envoy returns Go’s response to the original caller</h3>
+  <p>Go sends <strong>202 Accepted</strong> with a <code>notification_id</code> only after PostgreSQL confirms the commit or returns a matching receipt. The caller can be Postman, another service or a future gateway.</p>
+  <table aria-label="Caller response handling">
+    <tr><th>202 + notification ID</th><td>Keep the receipt and stop retrying. Delivery may still be pending.</td></tr>
+    <tr><th>Timeout, 429 or 5xx</th><td>Retry with the same sender, payload and Idempotency-Key. Respect Retry-After. Go can recover a previously committed receipt even when the response was lost.</td></tr>
+    <tr><th>401</th><td>Check the token and refresh credentials if needed.</td></tr>
+    <tr><th>400, 403, 409</th><td>Stop automatic retries. Check the request and permissions. Reusing a key for different content causes a conflict.</td></tr>
   </table>
   <h3>Backoff in this simulation</h3>
-  <p>Start at 5 seconds, double after each failure and add jitter. Cap the local delay at 60 seconds. The example waits 6, 12, 23, 44 and 60 seconds, compressed for playback. After six failed attempts, retain the request, alert the team and replay manually with the original key.</p>
-  <h3>3. Go commits before acknowledging</h3>
-  <p>Enforce <code>UNIQUE (source_service, idempotency_key)</code>. Save the receipt, inbox entry, channel records and <code>notification.outbox_events</code> in one transaction. Replay a matching receipt on retry. Keep receipts throughout the retry and manual replay window.</p>
-  <h3>4. Delivery continues independently</h3>
-  <p>The notification publisher checks routing and RabbitMQ confirmation. The delivery worker saves each result or a durable retry before sending its own ACK to RabbitMQ. Skip completed channels. Reuse OneSignal’s delivery key. An uncertain SMTP submission may produce duplicate email.</p>
-  <h3>Shared PostgreSQL outage</h3>
-  <p>Both publishers pause database work. The gateway can recover requests committed before the outage. If the first write fails, the caller must retry. After an uncertain commit, replay with the same key to resolve the outcome.</p>
+  <p>The caller waits 6, 12, 23, 44 and 60 seconds between attempts, compressed for playback. After six failures the caller stops for review.</p>
+  <h3>3. Delivery continues independently</h3>
+  <p>The publisher can pick up the job as soon as the transaction commits. The worker saves each result or a durable retry before acknowledging RabbitMQ. It skips completed channels and reuses OneSignal’s delivery key. An uncertain SMTP submission may produce duplicate email.</p>
 </dialog>
 <script>
 "use strict";
@@ -298,6 +426,493 @@ function icon(canvas, name) {
 }
 document.querySelectorAll("[data-icon]").forEach(c => icon(c,c.dataset.icon));
 
+// The clock is synthetic. A claim value of zero represents the start of this request.
+const inboxPath="/api/v1/notifications";
+const baseURL="http://127.0.0.1:8001";
+const routes=[
+  ["POST",inboxPath,"send",""],
+  ["GET",inboxPath,"read","Demo: notification inbox"],
+  ["GET",inboxPath+"/unread-count","read","0"],
+  ["PATCH",inboxPath+"/123/read","update","Demo: notification marked as read"],
+  ["PATCH",inboxPath+"/read-all","update","Demo: all notifications marked as read"],
+  ["GET","/","","{\"message\":\"Hello, world!\"}"],
+  ["GET","/health/live","","Alive"],
+  ["GET","/health/ready","","{\"status\":\"ready\",\"postgresql\":\"up\",\"rabbitmq\":\"up\"}"],
+  ["GET","/missing","",null],["PUT",inboxPath,"",null]
+];
+const headerCases={
+  missing:"Missing Authorization header",empty:"Empty Authorization header",blank:"Empty bearer token",
+  malformed:"Malformed token",basic:"Wrong scheme · Basic",raw:"Missing Bearer prefix",
+  duplicate:"Duplicate Authorization headers",huge:"Oversized credential",unsigned:"Unsigned JWT"
+};
+const headerExample={missing:"(Authorization omitted)",empty:"Authorization:",blank:"Authorization: Bearer ",
+  malformed:"Authorization: Bearer abc123",basic:"Authorization: Basic sample",raw:"Authorization: header.claims.signature",
+  duplicate:"Authorization: Bearer a.b.c\nAuthorization: Bearer d.e.f",huge:"Authorization: Bearer … [4097 bytes]",
+  unsigned:"Authorization: Bearer header.payload.",valid:"Authorization: Bearer <simulated JWT>"};
+const groups=[
+  ["Successful requests",{ok:"Send as OKR Service",read:"Read inbox as user",update:"Mark notification read",public:"Public health check",grace:"Expired 10s ago · within skew",multi:"Multiple audiences"}],
+  ["Header errors",headerCases],
+  ["JWT verification",{expired:"Expired token",badSignature:"Invalid signature",tampered:"Modified after signing",wrongKey:"Wrong signing key",issuer:"Wrong issuer",audience:"Wrong audience",algorithm:"HS256 algorithm",kid:"Unknown key ID",noKid:"Missing key ID",type:"Wrong token type",future:"Issued in the future",inactive:"Not active yet",long:"Lifetime over 15 minutes",badOrder:"Expiry before issuance",badSub:"Malformed subject",badScope:"Invalid scope format",...Object.fromEntries(["iss","aud","iat","exp","sub"].map(k=>["omit-"+k,"Missing claim · "+k]))}],
+  ["Permission denied",{unknown:"Unlisted service",noScope:"Missing scope",wrongScope:"Wrong scope",userPost:"User attempts POST",serviceGet:"Service reads inbox",noUpdate:"User lacks update scope",emptyList:"Empty sender allowlist",partial:"Partial scope match"}],
+  ["Headers, routes and body",{spoof:"Forged headers stripped",spoofUser:"User forges service headers",json:"Invalid JSON",override:"Identity in request body",large:"Body over 64 KiB",missingRoute:"Unknown endpoint",method:"Unsupported method"}],
+  ["Connections & limits",{offline:"Envoy offline",down:"Go API offline",timeout:"Upstream timeout",certExpired:"Expired mTLS certificate",certPeer:"Wrong certificate identity",certCA:"Untrusted certificate authority",direct:"Direct access to port 8101",busy:"Go API overloaded"}]
+];
+const presets=Object.assign({},...groups.map(([,items])=>items));
+const deliveryOptions=Array.from(el("scenario").options);
+const isDelivery=()=>deliveryOptions.some(option=>option.value===el("scenario").value);
+const asJSON=value=>JSON.stringify(value,null,2);
+const own=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
+function addOptions(target,values){
+  for(const [id,name] of Object.entries(values))target.append(new Option(name,id));
+}
+function configureBuilder(){
+  routes.forEach(([method,path],i)=>el("endpoint").add(new Option(method+"  "+baseURL+path,i)));
+  addOptions(el("authShape"),{valid:"Bearer JWT",...headerCases});
+  const selection=el("scenario");
+  const normal=document.createElement("optgroup");
+  normal.label="Planned delivery";
+  normal.append(deliveryOptions[0]);
+  selection.prepend(normal);
+  for(const [label,items] of groups.slice().reverse()){
+    const group=document.createElement("optgroup");
+    group.label=label;
+    addOptions(group,items);
+    selection.prepend(group);
+  }
+  selection.value="ok";
+  selection.setAttribute("aria-label","Request or delivery scenario");
+}
+function tokenFor(user=false){
+  return {header:{alg:"RS256",typ:"JWT",kid:"pmf-auth-dev-01"},
+    claims:{iss:"pmf-auth-dev",aud:"notification-service",sub:user?"user:user-123":"service:okr-service",
+      scope:user?"notifications:read notifications:update":"notifications:send",iat:0,exp:900},
+    signer:"trusted",shape:"valid",clock:0,senders:"okr-service",spoof:false};
+}
+const hasPush = () => el("channels").value !== "email";
+const hasEmail = () => el("channels").value !== "push";
+const selectedChannels=()=>[hasPush()&&"push",hasEmail()&&"email"].filter(Boolean);
+function sampleNotification(){
+  return {recipient_id:"123",type:"okr.assigned",subject:"New objective assigned",
+    body:"Review your Q3 sales target.",channels:selectedChannels(),...(hasEmail()?{email:"alex@example.com"}:{})};
+}
+function idempotencyHeader(){
+  return "Idempotency-Key: okr-"+requestNumber+"-123";
+}
+function newRequest(preset){
+  const route=({read:1,grace:1,multi:1,update:3,noUpdate:3,public:6,serviceGet:1,missingRoute:8,method:9})[preset]??0;
+  const user=["read","grace","multi","update","noUpdate","userPost","spoofUser"].includes(preset);
+  const model={...tokenFor(user),route,caller:0,body:route===0?JSON.stringify(sampleNotification()):"",fault:""};
+  const {header,claims}=model;
+  if(own(headerCases,preset))model.shape=preset;
+  if(preset.startsWith("omit-"))delete claims[preset.slice(5)];
+  if(own(groups.at(-1)[1],preset))model.fault=preset;
+  switch(preset){
+    case "public": model.shape="missing"; break;
+    case "grace": model.clock=910;break;
+    case "multi": claims.aud=["okr-service","notification-service"];break;
+    case "expired": model.clock=960;break;
+    case "badSignature": model.signer="invalid";break;
+    case "wrongKey": model.signer="wrong";break;
+    case "tampered": model.signer="tampered";claims.sub="service:edited";break;
+    case "issuer": claims.iss="untrusted-issuer";break;
+    case "audience": claims.aud="okr-service";break;
+    case "algorithm": header.alg="HS256";break;
+    case "kid": header.kid="other";break;
+    case "noKid": delete header.kid;break;
+    case "type": header.typ="other";break;
+    case "future": claims.iat=90;break;
+    case "inactive": claims.nbf=90;break;
+    case "long": claims.exp=3600;break;
+    case "badOrder": claims.exp=-1;break;
+    case "badSub": claims.sub="user:other:123";break;
+    case "badScope": claims.scope=["notifications:send"];break;
+    case "unknown": claims.sub="service:unknown-service";model.caller=4;break;
+    case "noScope": delete claims.scope;break;
+    case "wrongScope": case "noUpdate": claims.scope="notifications:read";break;
+    case "emptyList": model.senders="";break;
+    case "partial": claims.scope="notifications:send-other";break;
+    case "spoof": case "spoofUser": model.spoof=true;break;
+    case "json": model.body='{"recipient_id":';break;
+    case "override": model.body='{"source_service":"other"}';break;
+    case "large": model.body='"'+"a".repeat(65535)+'"';break;
+  }
+  return model;
+}
+let request=newRequest("ok"),tab="execution";
+function describeRequest(model,id){
+  const [method,path]=routes[model.route];
+  const host=model.fault==="direct"?"https://127.0.0.1:8101":baseURL;
+  return [method+" "+host+path,"X-Request-ID: "+id,headerExample[model.shape],
+    ...(model.route===0?[idempotencyHeader()]:[]),
+    ...(model.spoof?["X-PMF-Principal-Type: service","X-PMF-Principal-ID: okr-service","X-PMF-Scopes: notifications:send"]:[]),
+    ...(model.body?["Content-Type: application/json","",model.body.length>600?model.body.slice(0,120)+"… ("+new TextEncoder().encode(model.body).length+" bytes)":model.body]:[])].join("\n");
+}
+const httpNames={200:"OK",202:"Accepted",400:"Bad Request",401:"Unauthorized",403:"Forbidden",404:"Not Found",405:"Method Not Allowed",409:"Conflict",413:"Request Entity Too Large",503:"Service Unavailable",504:"Gateway Timeout"};
+const errorCodes={400:"invalid_request",401:"unauthorized",403:"forbidden",404:"not_found",405:"method_not_allowed",409:"idempotency_conflict",413:"request_too_large",503:"service_unavailable",504:"gateway_timeout"};
+const locations={
+  launcher:"auth-sidecar · cmd/render/main.go · main()",
+  boot:"auth-sidecar · internal/bootstrap/envoy.go · startEnvoy()",
+  socket:"auth-sidecar · config/envoy.yaml.tmpl · listeners",
+  routes:"auth-sidecar · internal/bootstrap/routes.go · compileRoutes()",
+  sanitize:"auth-sidecar · filters/sanitize.lua · envoy_on_request()",
+  jwt:"auth-sidecar · config/envoy.yaml.tmpl · jwt_authn",
+  identity:"auth-sidecar · filters/identity.lua · identity()",
+  proxy:"auth-sidecar · config/envoy.yaml.tmpl · router / api cluster",
+  compose:"notification-service · compose.yaml · envoy",
+  tls:"notification-service · internal/transport/http/tls.go · VerifyConnection",
+  server:"notification-service · internal/transport/http/server.go · serve()",
+  mux:"notification-service · internal/transport/http/router.go · NewRouterWithChecks()",
+  observe:"notification-service · internal/transport/http/middleware.go · Observe()",
+  limit:"notification-service · internal/transport/http/limits.go · Guard()",
+  principal:"notification-service · internal/transport/http/auth.go · requirePrincipal() → verifiedPrincipal()",
+  policy:"notification-service · internal/notification/application/authorization.go · Principal.Allows()",
+  body:"notification-service · internal/transport/http/limits.go · validateBody()",
+  deadline:"notification-service · internal/transport/http/deadline.go · Deadline()",
+  handler:"notification-service · internal/transport/http/handlers.go · text()"
+};
+// Stage 05 starts only after the current handler checks. Model one logical POST,
+// including retries with the original caller, payload and idempotency key.
+const acceptanceSource="Planned · docs/implementation/stages/05-acceptance.md";
+function acceptNotification(scenario,principal,notificationId,step){
+  const key=idempotencyHeader();
+  const channels=selectedChannels();
+  function record(route,title,caption,body,changes={},kind="write"){
+    step(route,title,caption,acceptanceSource,body,changes,kind);
+  }
+  function retry(attempt=1,retryAfter=0){
+    const delay=Math.max(retryAfter,Math.min(60,5*2**(attempt-1)+attempt));
+    record("client","Wait "+delay+" seconds before retrying","The original caller backs off, keeping the same key and payload. Time is compressed here.",
+      key+"\nNext attempt: "+(attempt+1)+(retryAfter?"\nRetry-After: "+retryAfter:""),{client:"Wait "+delay+"s"},"backoff");
+    record("client edge","Retry through Envoy","Envoy checks the caller’s credentials again. The retry uses the same logical request key.",
+      "POST "+inboxPath+"\n"+key,{client:"Waiting",edge:"Verifying",reply:"—"},"recovery");
+    record("edge go","Forward the retry to Go","Go checks the verified sender and permissions again before looking up the key.",
+      "Source: "+principal+"\n"+key,{edge:"Waiting",go:"Processing"},"recovery");
+  }
+  if(["connectFail","restart","goRate","rateLimit","retryLimit"].includes(scenario)){
+    const [title,detail,status]={
+      connectFail:["Go cannot connect to PostgreSQL","The connection fails before Go can start a transaction.",503],
+      restart:["Go restarts before the first write","The request stops before Go saves any data.",503],
+      goRate:["Go asks the caller to slow down","The server asks the caller to wait at least 15 seconds.",429],
+      rateLimit:["The sender exceeds its quota","Go rate-limits this sender before making any writes.",429],
+      retryLimit:["PostgreSQL is unavailable","The caller stops after six failed attempts and flags the request for review.",503]
+    }[scenario];
+    const attempts=scenario==="retryLimit"?6:1;
+    for(let attempt=1;attempt<=attempts;attempt++){
+      if(scenario==="retryLimit"&&attempt===attempts)return {status,reason:title,detail};
+      record("go edge",title,detail+" Envoy relays the error to the caller.",
+        "Attempt "+attempt+" · HTTP "+status+"\nCommitted rows: 0",{go:String(status),edge:"Relaying"},"fault");
+      retry(attempt,scenario==="goRate"?15:0);
+    }
+  }
+  function begin(){
+    record("go db","Go starts a PostgreSQL transaction","The running handler still returns a demo response. In the Stage 05 design, the Go Notification Service validates the payload and starts one transaction. Envoy waits.",
+      "BEGIN\nSource: "+principal+"\n"+key,{client:"Waiting",go:"Saving",db:"In transaction"},"begin");
+    record("go db","Reserve the sender’s request key","Go pairs the verified service ID with the idempotency key. A fingerprint lets Go recognize a replay of the same payload.",
+      "Source: "+principal+"\n"+key+"\nCandidate notification_id: "+notificationId,{db:"Checking key"},"reserve");
+  }
+  begin();
+  if(scenario==="conflict"){
+    record("db go","The key belongs to a different payload","Go rolls back. The original notification stays intact and no new job is created.",
+      "ROLLBACK\n"+key,{db:"Unchanged",go:"Conflict"},"rollback");
+    return {status:409,reason:"Idempotency key conflict",detail:"Use a new key for a different notification."};
+  }
+  function save(){
+    record("go db","Save the notification in the inbox","Go inserts the recipient’s notification and links it to the receipt. All changes are still private to this transaction.",
+      "Notification ID: "+notificationId+"\nInbox rows: 1",{db:"Inbox staged"},"inboxWrite");
+    record("go db","Go saves the channel records","The Go Notification Service adds one pending delivery per channel to the same transaction as the inbox entry. Envoy waits for Go to commit and reply.",
+      channels.map(channel=>channel+": pending").join("\n"),{db:"Channels staged"},"channelWrite");
+    record("go db","Save the delivery job","Go adds one outbox event in the same transaction. No RabbitMQ or provider call is needed to accept the request.",
+      "notification.outbox_events: 1\nNotification ID: "+notificationId,{db:"Job staged"},"outboxWrite");
+  }
+  save();
+  if(["beforeCommit","dbDown","commitRolledBack"].includes(scenario)){
+    const title={beforeCommit:"Go stops before COMMIT",dbDown:"PostgreSQL goes offline",commitRolledBack:"Go loses the COMMIT result"}[scenario];
+    record("db go",title,"The transaction rolls back in this example. The caller has no receipt. A retry with the original key lets Go check whether anything was saved.",
+      "No confirmed commit\nNo acceptance sent",{go:"Interrupted",db:"Rolled back"},"fault");
+    retry();
+    begin();
+    save();
+  }
+  record("go db","Go commits the notification","The Go Notification Service sends COMMIT to PostgreSQL. The receipt, inbox entry, channel records and outbox event must all succeed together. Envoy is still waiting.",
+    "COMMIT\nNotification ID: "+notificationId+"\nChannels: "+channels.join(", ")+"\nOutbox events: 1",{go:"Committing",db:"Committing"},"commit");
+  if(scenario!=="commitSaved"){
+    record("db go","PostgreSQL confirms the commit","Go now knows the notification is durable. It can return the receipt without waiting for delivery.",
+      "COMMIT OK\nnotification_id: "+notificationId,{go:"Saved",db:"Committed"},"confirmed");
+  }
+  if(["commitSaved","apiCrash","lostResponse","callerCrash"].includes(scenario)){
+    const [route,title,detail]={
+      commitSaved:["db go","Go loses the COMMIT result","PostgreSQL committed, but Go cannot confirm it. Go returns 503 through Envoy."],
+      apiCrash:["go","Go stops before replying","The commit succeeded. The connection closes before Go sends a receipt."],
+      lostResponse:["go edge","The response is lost","Go returns the receipt, but the connection drops before the caller receives it."],
+      callerCrash:["edge client","The caller stops before recording the receipt","Envoy relays the receipt. After restarting, the caller cannot tell whether the request succeeded."]
+    }[scenario];
+    record(route,title,detail,"Receipt in PostgreSQL: "+notificationId,{db:"Committed",go:"No ACK"},"fault");
+    retry();
+    record("go db","Look up the original receipt","Go finds a matching sender, key and payload fingerprint. It skips every insert.",
+      key+"\nNew notifications: 0\nNew jobs: 0",{go:"Checking key"},"lookup");
+    record("db go","Reuse the committed notification ID","PostgreSQL returns the original receipt. The caller gets the same ID on replay.",
+      "notification_id: "+notificationId,{go:"Saved",db:"Committed"},"replayed");
+  }
+  return {status:202};
+}
+// Compile one deterministic trace. Scrubbing reads snapshots and never re-evaluates the token.
+function traceRequest(m,id,scenario="normal"){
+  const steps=[],checks=[];
+  const [method,path,permission,successBody]=routes[m.route];
+  const {header:h,claims:c,clock:now,fault}=m;
+  const caller=el("caller").options[m.caller].text;
+  const state={client:"Ready",edge:"Listening",filter:"Waiting",secure:"Idle",go:"Ready",auth:"Pending",access:"Pending",reply:"—"};
+  let phase="Startup",notificationId;
+  let acceptance=false;
+  function step(route,title,caption,source,body,changes={},key="receive"){
+    Object.assign(state,changes);
+    const node=route.split(" ").at(-1);
+    steps.push({http:true,acceptance,key,phase,route:route.split(" "),title,caption,source:locations[source]||source,
+      label:({client:caller,edge:"Envoy",filter:"Envoy filters",secure:"Upstream connection",go:"Notification Service (Go)",db:"PostgreSQL"})[node],
+      body,state:{...state},checks:checks.slice(),caller,id});
+  }
+  function respond(origin,status,reason="",source="proxy",detail=""){
+    const replyStart=steps.length;
+    const failure=status>=400;
+    const fromGo=origin==="go";
+    const result={status,notificationId,origin:fromGo?"Go API":"Envoy",reason,reached:state.reached===true};
+    const message=httpNames[status];
+    const body=failure?JSON.stringify({code:errorCodes[status],message,request_id:id}):
+      status===202?JSON.stringify({notification_id:notificationId}):successBody;
+    const response=["HTTP/1.1 "+status+" "+message,"X-Request-ID: "+id,
+      ...(status===401?["WWW-Authenticate: Bearer"]:status===405?["Allow: GET, HEAD, POST"]:[]),
+      "Content-Type: "+(failure||status===202||m.route===5||m.route===7?"application/json":"text/plain; charset=utf-8"),"",body].join("\n");
+    if(failure){
+      checks.push("✗ "+reason);
+      const changes={[origin]:"Rejected",reply:String(status)};
+      if(status===401&&m.shape!=="valid")detail+= " Received "+headerExample[m.shape].replaceAll("\n"," / ")+".";
+      if(status===401){changes.auth="Failed";changes.secure="Skipped"}
+      if(status===403)changes.access="Denied";
+      if(!state.reached&&origin==="filter")changes.secure="Skipped";
+      if(!state.reached){changes.go="Skipped";changes.access="Skipped"}
+      step(origin,status+" · "+reason,"The "+result.origin+" stops here. "+(detail||"The request fails this check.")+" The caller receives a generic error.",source,response,changes,"fault");
+    }
+    phase="Response";
+    if(fromGo){
+      if(!failure)step("go","Go writes "+status+" "+message,status===202?"The Go Notification Service writes the committed notification ID to its response. Delivery can happen independently.":"The selected handler writes its response to the upstream connection.",source,response,{go:"Responded",reply:String(status)},"recovery");
+      step("go edge",status===202?"Go sends 202 Accepted to Envoy":"Envoy reads the API response","Go records the request ID, status and duration. Envoy receives the status, headers and body over the private connection.","observe",response,{edge:"Relaying",secure:"Returning"},"return");
+    }else if(origin==="filter"||origin==="secure"){
+      step(origin+" edge","Envoy prepares a local reply","Envoy ends processing before the Go handler. Go has no request log for this ID.",source,response,{edge:"Local reply"},"return");
+    }
+    step("edge client",status===202?"Envoy returns 202 Accepted to "+caller.replace(" · planned",""):"The caller receives "+status+" "+message,
+      (failure?"Review the failed check, then try a corrected request. ":status===202?"The caller receives the same notification ID that Go saved. Delivery may still be pending. ":"The caller can read the result. ")+
+      "Use "+id+" to correlate "+(result.reached?"both logs.":"the Envoy log."),
+      "Client · HTTP response",response,{client:String(status)+" "+message,reply:String(status)},"return");
+    return {steps,result:{...result,response,replyStart}};
+  }
+  function failConnection(reason){
+    checks.push("✗ "+reason);
+    step("client",reason,"The connection never reaches an HTTP handler. The client gets a connection error with no HTTP status.","compose",describeRequest(m,id),
+      {client:"Failed",edge:fault==="offline"?"Offline":"Bypassed",filter:"Skipped",auth:"Skipped",access:"Skipped",go:"Unreached",reply:"No HTTP"},"fault");
+    return {steps,result:{status:0,origin:"Client",reached:false,reason,response:"Connection failed · no HTTP response",replyStart:steps.length-1}};
+  }
+  function check(ok,name,reason,source,example,explain){
+    if(!ok)return respond("filter",401,reason,source,explain);
+    checks.push("✓ "+name);
+    step("filter",name,explain,source,example,{filter:"Verified"});
+  }
+  step("edge","Start the sidecar","Docker starts the Go launcher. It reads the environment, the public key set and the route list.","launcher","main() → bootstrap.Serve()\nsettings() → loadSettings() → checkKey()",{edge:"Starting",go:"Starting"});
+  step("edge","Compile the route table","Each method and path gets a public or protected policy. The launcher renders the YAML and validates it before starting Envoy.","routes","Route.Valid() → compileRoutes() → buildRoute()\nrenderBootstrap() → validateEnvoy()");
+  step("edge","Start the Envoy process","After validation the Linux launcher replaces itself with Envoy. The Go startup code runs once per container.","boot","startEnvoy() → launch() → syscall.Exec()\n/usr/local/bin/envoy -c <rendered-file>");
+  step("edge","Envoy opens port 8001","Envoy reads the listener configuration and opens a TCP socket. Docker publishes that port on the host loopback address.","socket","0.0.0.0:8001 inside Docker\n127.0.0.1:8001 on the host",{edge:"Listening"});
+  step("go","Build the Go router","The Go container starts independently. Bootstrap connects the readiness checks and registers HTTP handlers.","mux","main → config.Load → bootstrap.Run\nNewRouterWithChecks → Observe(mux)");
+  step("go","Go listens privately on 8101","Go opens a private socket, configures mutual TLS and serves HTTP on the encrypted listener. It requires its assigned proxy identity.","server","Run → net.Listen → serverTLS\nserve → tls.NewListener → Server.Serve",{go:"Ready"});
+  step("edge go","Docker checks liveness","Every five seconds the health command requests /health/live through Envoy. This is a separate probe with its own request ID.","compose","/usr/local/bin/pmf health\nGET /health/live → 200 Alive");
+  phase="Request";
+  if(m.shape==="valid"&&permission)step("client","Prepare a signed access token","The local devtoken command stands in for the future Auth Service. In this simulation, the claims and signature state are examples.","notification-service · internal/devtools/devtoken/devtoken.go · Issue()",asJSON({header:h,claims:c,signature:m.signer}));
+  step("client",method+" "+path,caller+" prepares the request. "+(m.caller===5?"The future gateway forwards the caller’s token for this audience. ":m.caller>=2?"In Docker the caller needs a reachable proxy address. ":"")+"The URL shown here uses the local host mapping.","Client · HTTP request",describeRequest(m,id),{client:"Sending"});
+  if(fault==="direct")return failConnection("Private port 8101 is unpublished");
+  if(fault==="offline")return failConnection("Envoy is offline");
+  step("client edge","Open the client connection","Docker maps port 8001 to the sidecar. Envoy accepts HTTP here and keeps the client connection open for the response.","socket",baseURL+" → envoy:8001\nHTTP connection manager · "+id,{client:"Waiting",edge:"Received"});
+  step("edge","Match the method and path","Envoy looks up the request in its compiled routing table. The route policy determines whether a JWT is required.","routes",method+" "+path+"\n"+(successBody===null?"Fallback route":permission?"Protected route":"Public route"));
+  step("edge filter","Clean the incoming headers","The first Lua filter removes untrusted identity and proxy headers. It keeps a valid request ID or generates one.","sanitize",(m.spoof?"Removed X-PMF-Principal-Type, ID and Scopes\n":"")+"X-Request-ID: "+id,{filter:"Sanitizing"});
+  if(successBody===null)return respond("filter",m.route===8?404:405,m.route===8?"Unknown path":"Unsupported method","sanitize");
+  let forwarded=method+" "+path+"\nX-Request-ID: "+id;
+  if(permission==="send")forwarded+="\n"+idempotencyHeader();
+  if(permission){
+    phase="Authentication";
+    if(m.shape!=="valid")return respond("filter",401,headerCases[m.shape],"sanitize","Use one Bearer header with three nonempty token segments, up to 4,096 bytes.");
+    checks.push("✓ Bearer header");
+    step("filter","Read the bearer token","The sanitizer checks the header structure. Envoy then reads the signed token.","sanitize",headerExample.valid,{filter:"Checking JWT",auth:"Checking"});
+    let failed=check(h.alg==="RS256"&&h.kid==="pmf-auth-dev-01","Select the verification key","Unknown key or algorithm","jwt",asJSON(h),"Use the configured RS256 key ID from the local public JWKS. The issuer stays off the request path.");
+    if(failed)return failed;
+    failed=check(m.signer==="trusted","Verify the signature",({wrong:"Untrusted signing key",invalid:"Invalid signature",tampered:"Claims modified after signing"})[m.signer],"jwt","JWKS · /etc/pmf/jwks.json\nRS256 · "+m.signer,"The public key checks whether the issuer signed these exact header and payload bytes.");
+    if(failed)return failed;
+    const audienceOK=c.aud==="notification-service"||(Array.isArray(c.aud)&&c.aud.every(a=>typeof a==="string")&&c.aud.includes("notification-service"));
+    failed=check(c.iss==="pmf-auth-dev"&&audienceOK,"Check issuer and audience",c.iss!=="pmf-auth-dev"?"Missing or wrong issuer":"Missing or wrong audience","jwt",asJSON({iss:c.iss,aud:c.aud}),"The development issuer must be pmf-auth-dev and the audience must include notification-service.");
+    if(failed)return failed;
+    const timing="Now "+now+"s · iat "+c.iat+" · exp "+c.exp+" · nbf "+(c.nbf??"—")+"\nMaximum lifetime 900s · tolerance 30s";
+    if(!Number.isInteger(c.exp)||now>=c.exp+30)return respond("filter",401,Number.isInteger(c.exp)?"Expired token":"Missing or invalid expiry","jwt",timing);
+    if(own(c,"nbf")&&(!Number.isInteger(c.nbf)||c.nbf>now+30))return respond("filter",401,"Token is not active yet","jwt",timing);
+    checks.push("✓ Expiry and activation");
+    step("filter","Check expiration and activation",now>=c.exp?"The token recently expired. The configured 30-second clock tolerance still applies.":"The token must have an expiry and be active at the simulated time.","jwt",timing);
+    if(h.typ!=="JWT")return respond("filter",401,"Wrong token type","identity","The header must declare typ JWT.");
+    const timeError=!Number.isInteger(c.iat)?"Missing or invalid iat":c.iat>now+30?"Issued in the future":c.exp<=c.iat?"Invalid time order":c.exp-c.iat>900||now-c.iat>930?"Excessive token lifetime":"";
+    failed=check(!timeError,"Validate issuance and lifetime",timeError,"identity",timing,"The Lua filter checks the issue time and allows at most 15 minutes between issuance and expiry.");
+    if(failed)return failed;
+    const subject=typeof c.sub==="string"&&/^(service|user):([A-Za-z0-9._@-]+)$/.exec(c.sub);
+    const scopes=c.scope===undefined?"":c.scope;
+    if(!subject)return respond("filter",401,"Missing or malformed subject","identity","Use service:<id> or user:<id>.");
+    if(typeof scopes!=="string"||!/^([A-Za-z0-9:._-]+( [A-Za-z0-9:._-]+)*)?$/.test(scopes))return respond("filter",401,"Malformed scopes","identity","Scopes use a space-separated string.");
+    const [,kind,principal]=subject;
+    forwarded+="\nX-PMF-Principal-Type: "+kind+"\nX-PMF-Principal-ID: "+principal+(scopes?"\nX-PMF-Scopes: "+scopes:"");
+    checks.push("✓ Verified principal");
+    step("filter","Replace the JWT with verified identity","The identity filter reads trusted JWT metadata, removes the bearer credential and sets internal headers.","identity",forwarded,{auth:"Verified",filter:"Verified"});
+  }else{
+    checks.push("• Public route · JWT skipped");
+    step("filter","Follow the public route","Envoy strips the bearer credential and forwards this route without a principal. The private hop still uses mTLS.","sanitize",forwarded,{auth:"Public",access:"Public",filter:"Public"});
+  }
+  phase="Forwarding";
+  step("filter secure","Find the upstream service","The Envoy router selects the api cluster. Docker DNS resolves its hostname on the private network.","proxy","cluster: api\nUPSTREAM_URL=https://notification-service:8101\nConnect timeout 3s · route timeout 20s",{secure:"Connecting",edge:"Routing"});
+  if(fault==="down")return respond("secure",503,"Go API unavailable","proxy","Envoy cannot connect to the upstream listener.");
+  step("secure","Verify both certificates","On a new connection Envoy checks the API server’s DNS name. Go checks the proxy certificate chain and its assigned URI. A later request can reuse this connection.","tls","TLS 1.3 · mutual authentication\nDNS: notification-service\nURI: spiffe://pmf.dev/notification-service/envoy",{secure:"Handshake"});
+  if(fault.startsWith("cert"))return respond("secure",503,presets[fault],"tls","The TLS handshake fails before the HTTP handler.");
+  checks.push("✓ Mutual TLS");
+  step("secure go","Forward the request to Go","Envoy sends the method, path, sanitized headers and body on its second connection. It waits for Go while other requests can proceed.","proxy",forwarded,{secure:"Encrypted",go:"Received",reached:true,edge:"Waiting"});
+  if(fault==="timeout")return respond("edge",504,"Upstream deadline exceeded","proxy","The upstream did not respond within the simulated 20-second route timeout.");
+  phase="Go API";
+  step("go","Dispatch the request","Observe records the request ID and wraps the response writer. Go’s ServeMux selects a handler using the method and path.","observe","Observe → next.ServeHTTP → ServeMux\n"+method+" "+path);
+  if(!permission){
+    if(m.route===7)step("go","Probe the dependencies","PostgreSQL and RabbitMQ are checked concurrently under a shared three-second budget. Both succeed in this example.","notification-service · internal/health/service.go · Checks.Probe()","PostgreSQL up · RabbitMQ up");
+    return respond("go",200,"",m.route===5?"mux":"handler");
+  }
+  const size=new TextEncoder().encode(m.body).length;
+  step("go","Check capacity and request size","Guard limits simultaneous requests and bounds the request body before checking permissions.","limit",size+" bytes · limit 65,536 bytes");
+  if(fault==="busy")return respond("go",503,"All handlers busy","limit");
+  if(size>65536)return respond("go",413,"Request body too large","limit");
+  phase="Authorization";
+  step("go","Read the verified principal","Go checks the verified TLS connection and parses the principal headers from its assigned sidecar.","principal",forwarded,{access:"Checking"});
+  const [kind,principal]=c.sub.split(":");
+  const required="notifications:"+permission;
+  const allowed=m.senders.split(",").map(s=>s.trim()).filter(Boolean);
+  const permissions=[
+    [(c.scope||"").split(" ").includes(required),"Required scope",required],
+    [kind===(permission==="send"?"service":"user"),"Caller type",permission==="send"?"service":"user"]
+  ];
+  if(permission==="send")permissions.push([allowed.includes(principal),"Sender allowlist",allowed.join(", ")||"(empty)"]);
+  for(const [ok,label,value] of permissions){
+    if(!ok)return respond("go",403,label+" denied","policy","Required "+value+". Verified "+c.sub+" with scopes "+(c.scope||"(none)")+".");
+    checks.push("✓ "+label);
+    step("go",label+" passed","The application authorizes this operation using the verified principal and signed permissions.","policy",label+" · "+value+"\nCaller: "+c.sub+"\nScopes: "+c.scope);
+  }
+  state.access="Granted";
+  phase="Handler";
+  if(method!=="GET"&&m.body){
+    let decoded;
+    try{decoded=JSON.parse(m.body)}catch{return respond("go",400,"Invalid JSON","body")}
+    if(Object.keys(decoded??{}).some(k=>["source_service","caller_id","principal_id","principal_type","user_id"].includes(k.toLowerCase())))return respond("go",400,"Identity in request body","body","Only Envoy supplies the caller identity.");
+  }
+  checks.push("✓ Request body check passed");
+  step("go","Validate the request body","The demo accepts empty bodies or valid JSON on writes. It rejects top-level identity overrides.","body",method+" "+path+" · "+size+" bytes",{go:"Processing"});
+  step("go","Start the handler deadline","Go gives the handler five seconds to do its work. Envoy is still waiting on the upstream connection.","deadline","Deadline → text\nApplication 5s · proxy route 20s");
+  if(permission!=="send")return respond("go",200,"","handler");
+  acceptance=true;
+  phase="Transaction";
+  Object.assign(state,{db:"Idle",client:"Waiting"});
+  const candidate="6c173703-10bf-47ed-87f1-"+String(requestNumber).padStart(12,"0");
+  const outcome=acceptNotification(scenario,principal,candidate,step);
+  if(outcome.status===202){
+    notificationId=candidate;
+    checks.push("✓ Committed notification receipt");
+  }
+  return respond("go",outcome.status,outcome.reason,acceptanceSource,outcome.detail);
+}
+// Envoy owns the listener and both filters. Only the outer connections cross processes.
+function drawHttp(step,progress){
+  const narrow=width<740;
+  const response=step.phase==="Response"||step.key==="fault";
+  const error=step.key==="fault"||(response&&trace.result.status>=400);
+  const accent=error?"#c33a31":response?green:step.phase==="Authentication"?"#7542c9":step.phase==="Forwarding"?"#087f89":blue;
+  const x=width/2,y=height*.485;
+  const coords=narrow?[[width*.22,102],[width*.72,102],[width*.72,211],[width*.72,316],[width*.22,316]]:
+    [.105,.31,.5,.69,.89].map(f=>[f*width,y]);
+  const order=step.acceptance?["client","edge","secure","go","db"]:["client","edge","filter","secure","go"];
+  const route=step.route.map(node=>order.indexOf(node));
+  const active=route.length===1?route[0]:progress<.5?route[0]:route.at(-1);
+  const factor=narrow?.58:Math.min(1.12,width/1160,height/360);
+  function strokeBox(left,top,w,h,color,fill){
+    box(left,top,w,h,17,fill);ctx.strokeStyle=color;ctx.lineWidth=1.4;ctx.stroke();
+  }
+  if(step.acceptance){
+    if(!narrow)textAt("NOTIFICATION SERVICE   /   POSTGRESQL",width*.79,y-91,12,"#087f89",700);
+  }else if(narrow)strokeBox(width*.51,51,width*.44,218,"#c7c4f2","#f1f0ff");
+  else {
+    strokeBox(width*.224,y-114,width*.365,222,"#cfcaf0","#f2f1ff");
+    textAt("AUTH SIDECAR   /   ENVOY",width*.406,y-91,12,"#6146ac",700);
+  }
+  function link(a,b,color,weight,moving=false){
+    const start=coords[a],end=coords[b];
+    const points=[start,end];
+    if(Math.abs(a-b)>1&&step.acceptance){
+      points.splice(1,0,coords[2]);
+    }else if(narrow&&Math.abs(a-b)>1){
+      if(a===1)points.splice(1,0,coords[2],coords[3]);
+      else points.splice(1,0,coords[3],coords[2]);
+    }
+    const lengths=[0];
+    for(let i=1;i<points.length;i++)lengths.push(lengths.at(-1)+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));
+    const line={points,lengths,total:lengths.at(-1)};
+    drawLink(line,color,weight);
+    if(moving)packet(line,.02+.96*progress,false,color);
+  }
+  for(let i=0;i<4;i++){
+    if(response||route[0]>route.at(-1))link(i+1,i,"#c6d2e3",1.8);
+    else link(i,i+1,"#b5c6de",1.8);
+  }
+  if(route.length>1)link(route[0],route.at(-1),accent,3,true);
+  if(!narrow){
+    textAt("HTTP",width*.207,y-20,12,"#49678e",700);
+    textAt(step.acceptance?"SQL":"HTTPS",width*.79,y-20,12,"#087f89",700);
+  }
+  const labels=[step.caller.replace(" · planned",""),"Envoy :8001",...(step.acceptance?
+    ["HTTPS · mTLS","Go API :8101","PostgreSQL"]:["JWT filters","mTLS","Go API :8101"])];
+  const colors=[["#779dff","#365fee","#1a3eb3"],null,["#ac8ff5","#7147c5","#45299d"],["#45c6c5","#098782","#056359"]];
+  const status=step.state;
+  order.forEach((name,i)=>{
+    const [cx,cy]=coords[i];
+    const inactive=(status[name]==="Skipped"||status[name]==="Unreached"||(error&&!status.reached&&i>active&&i>=3));
+    ctx.save();ctx.translate(cx,cy);
+    if(inactive)ctx.globalAlpha=.44;
+    ctx.save();ctx.scale(factor,factor);
+    if(i===active)oval(0,0,58+3*Math.sin(progress*tau),54,accent+"14",accent+"69",2);
+    oval(0,40,42,6,"#1c387023");
+    if(i===1)envoy();
+    else if(name==="go")api();
+    else if(name==="db")db();
+    else tile(...colors[name==="secure"?3:i],()=>{
+      if(name==="filter")textAt("JWT",0,1,22,"#fff",800);
+      if(i===0){box(-23,-17,46,31,4,"#fff");box(-20,-13,40,23,2,"#345dea");textAt(">_",0,-2,17,"white",700);box(-11,17,22,3,1,"white")}
+      if(name==="secure"){ctx.beginPath();ctx.arc(0,-6,11,Math.PI,0);ctx.strokeStyle="white";ctx.lineWidth=4;ctx.stroke();box(-16,-6,32,24,4,"white");oval(0,5,3,4,"#138a86")}
+    });
+    ctx.restore();
+    const top=42*factor+9;
+    box(-width*(narrow?.19:.087),top-8,width*(narrow?.38:.174),narrow?35:42,8,i===1||i===2?"#f2f1ff":"#f7f9fd");
+    textAt(labels[i],0,top+2,narrow?12:Math.min(17,width/65),i===active?accent:ink,700);
+    textAt(status[name],0,top+(narrow?18:22),narrow?11:13,i===active?accent:"#516581",600);
+    ctx.restore();
+  });
+  if(narrow){
+    textAt("HTTP",width*.47,84,10,"#49678e",700);
+    textAt(step.acceptance?"SQL":"HTTPS",width*.47,299,10,"#087f89",700);
+    textAt(step.acceptance?"GO API":"ENVOY",width*.23,199,11,"#6942bb",700);
+    textAt(step.acceptance?"One transaction":"Listener + filters",width*.23,218,11,"#536787",500);
+  }else{
+    textAt(response&&status.reply!=="—"?"RESPONSE   ←   "+status.reply:step.acceptance?"NOTIFICATION SERVICE   ·   "+step.phase.toUpperCase():step.phase==="Startup"?"STARTUP   ·   TWO PROCESSES":"REQUEST   →   "+routes[request.route][0]+" "+routes[request.route][1],x,height-23,13,accent,700);
+  }
+}
+function updateHttpLedger(step){
+  const s=step.state;
+  const values=step.acceptance?[s.client,s.edge,s.db,s.reply]:[s.client,s.auth,s.access,s.reply];
+  document.querySelectorAll(".ledger strong").forEach((element,i)=>{
+    element.textContent=values[i];
+    element.dataset.tone=/Failed|Denied|^[45]\d\d/.test(values[i])?"warning":/Committed|Verified|Granted|^2\d\d/.test(values[i])?"ok":"";
+  });
+}
 const seconds = 3.8;
 let requestNumber = 1;
 let timeline = [];
@@ -305,228 +920,26 @@ let position = 0;
 let playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
 let lastIndex = -1;
 let lastFrame = 0;
-const hasPush = () => el("channels").value !== "email";
-const hasEmail = () => el("channels").value !== "push";
 
 // Each step carries a full snapshot so a replay or seek also restores failed jobs.
-function buildTimeline() {
+function buildDelivery(id,requestId) {
   const flow = [];
   const scenario = el("scenario").value;
-  const id = "N-" + (1041 + requestNumber);
-  const key = "okr-" + requestNumber + "-123";
-  const channels = [hasPush() && "push", hasEmail() && "email"].filter(Boolean);
-  const subject = "New objective assigned";
-  const text = "Review your Q3 sales target.";
+  const {channels,subject,body:text}=sampleNotification();
   const pushKey = "550e8400-e29b-41d4-a716-" + String(requestNumber).padStart(12,"0");
   const state = {
-    gateway:"Ready", relay:"Waiting", ingress:"Empty",
-    api:"Port 8001", db:"Shared database", publisher:"Waiting",
-    outbox:"Empty", queue:"0 queued", worker:"1 idle", user:"User 123",
+    envoy:"Relayed", caller:"202 Accepted", ingress:"Saved",
+    api:"Ready", db:"Committed", publisher:"Waiting",
+    outbox:"Pending", queue:"0 queued", worker:"1 idle", user:"User 123",
     push:hasPush()?"Waiting":"Skipped", mail:hasEmail()?"Waiting":"Skipped"
   };
   function add(key, phase, route, title, caption, label, body, changes={}) {
     Object.assign(state,changes);
-    flow.push({key,phase,route:route.split(" "),title,caption,label,body,state:{...state}});
+    flow.push({id:requestId,key,phase,route:route.split(" "),title,caption,label,body,state:{...state}});
   }
   function fault(...args) { add("fault","Failure",...args) }
   function recover(...args) { add("recovery","Recovery",...args) }
 
-  const header="Idempotency-Key: "+key;
-  const requestId="G-"+(7000+requestNumber);
-  const gatewayRecord="gateway.outbox_events · "+requestId;
-  const goReady={api:"Ready",publisher:"Waiting",worker:"1 idle"};
-  const goStopped={api:"Offline",publisher:"Offline",worker:"Offline"};
-
-  add("receive","Request","entry gateway","The gateway receives a notification",
-    "The gateway verifies the caller, validates the request and checks its rate limit. It uses the caller’s identity and request key to recognize retries.",
-    "Incoming REST request","POST /api/v1/notifications\nAuthorization: Bearer <service JWT>\n"+header,
-    {gateway:"Validating"});
-  if(scenario==="rateLimit"){
-    fault("gateway","The gateway rate-limits the request",
-      "The gateway returns 429 before accepting the request. No gateway job exists yet.",
-      "Gateway response","429 Too Many Requests\nRetry-After: 5\nStored requests: 0",{gateway:"429"});
-    recover("entry gateway","Receive the retry after the delay",
-      "The caller retries with the same key and body after the rate limit clears.",
-      "Incoming request","POST /api/v1/notifications\n"+header,{gateway:"Retry"});
-  }
-  if(scenario==="gatewayDB"){
-    fault("gateway db","The first write cannot start",
-      "The shared database is offline. The gateway has no durable copy, so it must withhold acceptance. No request goes to Go.",
-      "Gateway outbox","Connection refused\nGateway jobs: 0\nGo attempts: 0",{db:"Offline",relay:"Paused",publisher:"Paused"});
-    add("refused","Response","gateway","Return 503 before acceptance",
-      "The original caller retains the request until the gateway can commit it. If the commit result is uncertain, the same key resolves a replay safely.",
-      "Gateway response","503 Service Unavailable\nRetry-After: 5\n"+header,{gateway:"503"});
-    recover("entry gateway","Retry when storage is available",
-      "The original request arrives again. PostgreSQL has recovered, so the gateway can check the key and persist the job.",
-      "Same logical request","Caller: OKR\n"+header,{db:"Available",relay:"Waiting",publisher:"Waiting",gateway:"Retry"});
-  }
-  if(scenario==="conflict"){
-    fault("gateway db","The key belongs to another payload",
-      "The gateway finds a different request fingerprint under the same caller and key. It preserves the original row.",
-      "Gateway uniqueness check",header+"\nPayload mismatch\nNew jobs: 0",{db:"Key conflict"});
-    recover("db gateway","Reject the conflicting request",
-      "Return 409 for the changed payload. The Go API enforces the same rule if a conflict reaches it.",
-      "Gateway response","409 Conflict\nNo new notification\nAutomatic retries: stopped",{gateway:"409 Conflict"});
-    return flow;
-  }
-  add("gatewayCommit","Gateway outbox","gateway db","Save the request before forwarding",
-    "The gateway commits the payload, verified caller, key and fingerprint in its own outbox. A matching replay reuses the saved request ID.",
-    "Transaction 1 · gateway","COMMIT · "+gatewayRecord+"\n"+header+"\nState: pending",
-    {db:"Request saved",ingress:"Pending"});
-  add("gatewayReceipt","Gateway outbox","db gateway","Acknowledge storage to the caller",
-    "The caller gets a gateway tracking ID. The gateway now owns retries until the Go API acknowledges its own commit.",
-    "Gateway → caller","202 Accepted · request_id: "+requestId+"\nGateway outbox: pending\nGo receipt: awaiting response",
-    {gateway:"202 · stored"});
-  if(scenario==="gatewayCrash"){
-    fault("gateway","The gateway stops before forwarding",
-      "The gateway process and its publisher stop. PostgreSQL retains the committed request and its original key.",
-      "Gateway process stopped",gatewayRecord+"\nState: pending\nGo attempts: 0",
-      {gateway:"Offline",relay:"Offline"});
-    recover("db relay","Recover pending gateway jobs",
-      "On restart the publisher scans for due jobs and expired leases. It resumes from the stored request.",
-      "Restart scan",gatewayRecord+"\nPending requests: 1",{gateway:"Ready",relay:"Scanning"});
-  }
-  add("gatewayClaim","Gateway outbox","db relay","Claim the next gateway request",
-    "The gateway publisher polls due rows. It commits a short lease before making the HTTP call. An expired lease lets another process resume the job.",
-    "Publisher claim",gatewayRecord+"\nFOR UPDATE SKIP LOCKED\nAttempt 1 · lease acquired",
-    {relay:"Attempt 1",ingress:"In flight"});
-  add("route","Request","relay api","Forward the stored request to Go",
-    "The gateway publisher authenticates the call and forwards the original caller identity, unchanged payload and request key.",
-    "POST /api/v1/notifications",header+"\nuser_id: 123 · channels: "+channels.join(", ")+"\nsubject: "+subject);
-  add("validate","Request","api","Validate the notification",
-    "Go checks the caller, recipient and channels. A unique caller and key pair protects concurrent retries. Go compares fingerprints before reusing a receipt.",
-    "Validation","Caller: OKR · authorized\n"+(hasEmail()?"Email: alex@example.com\n":"")+"Recipient: user 123 · valid",{api:"Validated"});
-
-  // Backoff uses simulated time. Use fixed jitter samples so seeking and replay agree.
-  function retryGateway(attempt,reason,retryAfter=0){
-    const base=Math.min(60,5*2**(attempt-1));
-    const jitter=[1,2,3,4,5][attempt-1];
-    const seconds=Math.max(retryAfter,Math.min(60,base+jitter));
-    const delay=seconds+"s";
-    add("backoff","Retry","relay db","Save a retry for "+delay+" later",
-      "The publisher stores the attempt count and next_attempt_at, then releases its claim. The request stays pending without blocking other jobs.",
-      "Exponential backoff · time compressed",reason+"\nBase "+base+"s + jitter "+jitter+"s"+(retryAfter?" · Retry-After "+retryAfter+"s":"")+"\nAttempt "+(attempt+1)+" due in "+delay,
-      {relay:"Wait "+delay,ingress:"Due in "+delay});
-    flow.at(-1).waitSeconds=seconds;
-    recover("db relay","Claim attempt "+(attempt+1)+" after "+delay,
-      "The gateway publisher reclaims the due row. The body, original caller and idempotency key stay the same on every attempt.",
-      "Gateway retry",gatewayRecord+"\n"+header+"\nAttempt "+(attempt+1)+" · lease acquired",
-      {relay:"Attempt "+(attempt+1),ingress:"In flight"});
-  }
-  if(scenario==="goRate"){
-    fault("api relay","Go asks the publisher to slow down",
-      "The Go API returns 429 before starting the transaction. Retry-After is longer than the local delay, so the gateway waits the full 15 seconds.",
-      "Go → gateway publisher","429 Too Many Requests\nRetry-After: 15\nNo notification committed",{relay:"No ACK",api:"429"});
-    retryGateway(1,"HTTP 429",15);
-    recover("relay api","Retry after the server’s delay",
-      "The gateway publisher resends the original payload and key. The API can process it now.",
-      "HTTP retry",header+"\nAttempt 2 · authenticated",{api:"Validated"});
-  }
-  if(scenario==="dbDown"){
-    fault("api db","PostgreSQL goes offline after intake",
-      "The gateway row is already durable. Go cannot start the notification transaction. Both publishers lose database access.",
-      "Shared database outage","Gateway job: retained\nGo transaction: not started\nDelivery jobs: 0",
-      {db:"Offline",publisher:"Paused",ingress:"Retained"});
-    add("unavailable","Response","api relay","Return 503 to the gateway publisher",
-      "While PostgreSQL is offline, the publisher cannot store a retry time. The original row remains recoverable when its lease expires.",
-      "Go → gateway publisher","503 Service Unavailable\nRetry-After: 5\nGo ACK: missing",
-      {relay:"Paused",api:"503"});
-    recover("db relay","Reclaim the gateway job after recovery",
-      "After the database recovers and the lease and retry delay pass, the publisher reclaims the original request.",
-      "Recovery scan",gatewayRecord+"\n"+header+"\nAttempt 2 · expired claim",
-      {db:"Available",publisher:"Waiting",relay:"Attempt 2",ingress:"In flight"});
-    recover("relay api","Send the same request again",
-      "The Go API validates the original body and key before trying the transaction again.",
-      "Go API available","POST /api/v1/notifications\n"+header,{api:"Validated"});
-  }
-  add("dedupe","Persistence","api db","Reserve the notification key",
-    "Go starts a separate transaction in the notification schema. A duplicate with a matching fingerprint returns the original notification ID.",
-    "Transaction 2 · notification","UNIQUE (source_service, idempotency_key)\n"+header+"\nTransaction: open");
-  if(scenario==="beforeCommit"||scenario==="gatewayLimit"){
-    fault("db api","Go crashes before COMMIT",
-      "PostgreSQL rolls back the unfinished notification transaction. The independently committed gateway request survives. No delivery job exists yet.",
-      "Connection closed","Go transaction: rolled back\nGo ACK: missing\nDelivery jobs: 0",goStopped);
-    const limit=scenario==="gatewayLimit";
-    const attempts=limit?6:4;
-    for(let attempt=1;attempt<attempts;attempt++){
-      retryGateway(attempt,attempt===1?"No response from Go":"Go still unavailable");
-      if(attempt+1<attempts||limit){
-        fault("relay api","Attempt "+(attempt+1)+" cannot reach Go",
-          "The gateway publisher sees a connection failure. Only the gateway outbox has a committed request.",
-          "No acknowledgement","Connection refused\n"+header+"\nDelivery jobs: 0",{relay:"No ACK"});
-      }
-    }
-    if(limit){
-      add("held","Review","relay db","Keep the request for operator review",
-        "Six attempts failed. Stop automatic retries and alert the team. The saved payload and key remain available for a controlled replay after Go recovers.",
-        "Gateway outbox · retained",gatewayRecord+"\nState: review · no Go ACK\nManual replay: reuse original key",
-        {ingress:"Review",relay:"Stopped",db:"Job retained"});
-      return flow;
-    }
-    recover("relay api db","Go recovers on attempt four",
-      "The original transaction rolled back. Go can now reserve the same key and create the notification once.",
-      "Request replay",header+"\nOriginal receipt: absent\nTransaction: open",goReady);
-  }
-
-  const uncertain=scenario==="commitSaved"||scenario==="commitRolledBack";
-  if(uncertain){
-    fault("db api","The connection drops during COMMIT",
-      "The Go API cannot tell whether the transaction committed. It withholds the notification receipt.",
-      "Database reply lost","COMMIT sent · outcome unknown\nReceipt: unconfirmed\n"+header,
-      {db:"Unknown",api:"Uncertain",outbox:"Unknown"});
-    add("unknown","Response","api relay","Keep the gateway request open",
-      "Go returns 503. The gateway still owns the saved request and waits before replaying it.",
-      "Go → gateway publisher","503 Service Unavailable\nCommit outcome: unknown\n"+header,{relay:"No ACK"});
-    retryGateway(1,"HTTP 503");
-    recover("relay api db","Resolve the original transaction",
-      "Go retries the unique insert. If the first transaction is still open, PostgreSQL resolves the conflict when it ends.",
-      "Request replay","Caller: OKR\n"+header+"\nCompare payload fingerprint",{api:"Checking"});
-    if(scenario==="commitRolledBack"){
-      recover("db","The first transaction rolled back",
-        "No committed key exists. Attempt two can reserve it and write the notification once.",
-        "Database outcome","Original receipt: absent\nNew transaction: open\nDelivery jobs: 0",
-        {db:"Available",outbox:"Empty"});
-    }
-  }
-  const saved=scenario==="commitSaved";
-  add("commit","Persistence","db",saved?"The first transaction committed":"Commit the notification and delivery job",
-    saved?"The unique key and fingerprint match. Read the original notification ID and reuse the saved delivery job.":
-    "Go commits the receipt, inbox entry, channel records and delivery outbox row together. The delivery publisher can start immediately after this commit.",
-    saved?"Recovered receipt":"Transaction 2 · committed",id+" · 1 notification\nChannel records: "+channels.length+"\nnotification.outbox_events: 1",
-    {db:"1 saved",outbox:"Pending",push:hasPush()?"Pending":"Skipped",mail:hasEmail()?"Pending":"Skipped"});
-  const stopped=scenario==="apiCrash";
-  if(stopped||scenario==="lostResponse"){
-    fault("db api",stopped?"Go crashes after COMMIT":"The HTTP acknowledgement is lost",
-      "The receipt and delivery job are durable, but the gateway publisher has no confirmation. It must keep the gateway row open.",
-      "Go receipt saved","Notification: "+id+"\nDelivery jobs: 1\nGo ACK: missing",
-      {...(stopped?goStopped:{api:"Committed"}),relay:"No ACK"});
-    retryGateway(1,stopped?"Connection reset":"HTTP timeout");
-    recover("relay api db","Read the existing notification",
-      "The original key and fingerprint match. The API reuses the stored notification ID and skips the second insert.",
-      "Matching receipt","Original ID: "+id+"\nNotifications: 1 · jobs: 1\n"+header,goReady);
-  }
-  function acknowledge(){
-    add("accepted","HTTP ACK","db api relay","Go acknowledges the committed request",
-      "Go returns 202 and a notification ID to the gateway publisher. This acknowledges durable acceptance. Delivery can still be pending.",
-      "Go → gateway publisher","202 Accepted · notification_id: "+id+"\nGateway request: "+requestId+"\nReceipt verified",
-      {relay:"ACK received",api:"Ready"});
-  }
-  acknowledge();
-  if(scenario==="gatewayAck"){
-    fault("relay","The gateway stops before saving the ACK",
-      "The gateway received the Go receipt but crashed before closing its outbox row. The unfinished claim remains in PostgreSQL.",
-      "Gateway process stopped","Go receipt: "+id+"\nGateway row: in flight\nClaim expires after restart",
-      {gateway:"Offline",relay:"Offline"});
-    recover("db relay api db","Replay after the lease expires",
-      "The gateway publisher resumes with the same key. Go returns its existing receipt even if a delivery worker already ran.",
-      "Matching request","Lease reclaimed · attempt 2\n"+header+"\nNew delivery jobs: 0",
-      {gateway:"Ready",relay:"Attempt 2"});
-    acknowledge();
-  }
-  add("gatewayDone","Gateway outbox","relay db","Save the ACK and stop HTTP retries",
-    "The gateway publisher stores the notification ID and completes the claimed row in one write. The delivery outbox now tracks the remaining work.",
-    "Gateway transaction",requestId+" → "+id+"\nState: acknowledged\nFurther HTTP retries: 0",
-    {ingress:"Acknowledged",relay:"Idle",gateway:"Accepted"});
   if(scenario==="crash"){
     fault("api","Go stops before publishing",
       "The API, publisher and worker share one process. Requests pause until it restarts. The pending job survives in shared PostgreSQL.",
@@ -575,7 +988,7 @@ function buildTimeline() {
   add("consume","Worker","queue worker","One worker receives the job",
     "A background goroutine consumes one message at a time with manual acknowledgements. RabbitMQ retains responsibility until the worker acknowledges.",
     "Consumer state","Prefetch: 1 · auto-ACK: off\nReady: "+(duplicate?1:0)+" · unacknowledged: 1",busy);
-  if(scenario==="malformed"){
+  if(scenario==="queueMalformed"){
     fault("worker","Stop an invalid job before delivery",
       "The event ID is intact, but the worker cannot decode the payload version. Blind requeueing would block healthy jobs.",
       "Message validation","Unsupported schema version\nProvider calls: 0\nConsumer ACK: pending",{worker:"Invalid job"});
@@ -713,19 +1126,19 @@ function buildTimeline() {
   if(mailAccepted)add("mailbox","Recipient","mail user","The email reaches the inbox",
     scenario==="smtpCrash"?"The mailbox receives the email. A second copy may also arrive because both submissions were accepted.":"The receiving mail server places the message in the user’s mailbox. Provider delivery timing can vary independently of the worker.",
     "Recipient mailbox",subject+"\n"+text+"\nTo: alex@example.com",{mail:scenario==="smtpCrash"?"Duplicate risk":"Delivered",user:"Received"});
-  add("inbox","Inbox","user gateway api db","Open the notification inbox",
+  add("inbox","Inbox","user envoy api db","Open the notification inbox",
     "The saved inbox is available even if a channel failed. Go uses the signed-in user’s identity to fetch only their notifications.",
-    "Authenticated request","GET /api/v1/notifications\nUser JWT: subject 123\nQuery: user 123 · newest first",{gateway:"Inbox REST",api:"Inbox API"});
-  add("list","Inbox","db api gateway user","Show the unread notification",
-    "PostgreSQL returns the saved notification. Go sends the inbox through the gateway and the dashboard displays an unread badge.",
+    "Authenticated request","GET /api/v1/notifications\nUser JWT: subject 123\nQuery: user 123 · newest first",{envoy:"Inbox REST",api:"Inbox API"});
+  add("list","Inbox","db api envoy user","Show the unread notification",
+    "PostgreSQL returns the saved notification. Go sends the inbox through Envoy and the dashboard displays an unread badge.",
     "Inbox response","200 OK · 1 unread\n"+id+" · "+subject+"\nread_at: null",{user:"1 unread"});
-  add("read","Inbox","user gateway api db","Mark the notification as read",
+  add("read","Inbox","user envoy api db","Mark the notification as read",
     "Go checks ownership and sets the read timestamp. Opening the notification again preserves the original timestamp.",
     "Update request","PATCH /api/v1/notifications/"+id+"/read\nUser: 123\nread_at: saved",{db:"Read saved"});
   const outcome=failed?"One channel needs review. The saved notification remains available in the dashboard.":
     scenario==="smtpCrash"?"The dashboard shows one record. SMTP may have delivered two copies of the email.":
     "The dashboard clears the unread badge. PostgreSQL keeps the notification and the worker is ready for another job.";
-  add("done","Complete","db api gateway user","The inbox is up to date",outcome,
+  add("done","Complete","db api envoy user","The inbox is up to date",outcome,
     "Final state","200 OK · 0 unread\n"+id+" · read\nReady: 0 · worker: idle",{user:"Read"});
   return flow;
 }
@@ -767,7 +1180,7 @@ function slab(y,top,left,right,h=12,w=46){
   path([[-w+1,1],[0,tip+1],[w-1,1]],null,"#ffffff59",1.3);
   ctx.restore();
 }
-function gateway(){
+function envoy(){
   for(const y of [4,-12,-28]){
     slab(y,shade(-22,-13,23,18,"#a9d8ff","#5e9eff"),"#3068db","#1745b4",12,43);
     ctx.save();
@@ -876,10 +1289,10 @@ function drawPublisher(light,base,deep){
     path([[0,11],[0,22],[5,16]],"#b2fce6");
   });
 }
-function relay(){drawPublisher("#53c3fb","#1678cf","#184a95")}
+function caller(){user(false)}
 function publisher(){drawPublisher("#56dbbe","#08997a","#05715b")}
-const nodes={gateway,relay,api,db,publisher,queue,worker,push,mail,user};
-const names={gateway:"API Gateway",relay:"Gateway publisher",api:"Go API",queue:"RabbitMQ",worker:"Go worker",push:"OneSignal",mail:"SMTP",user:"Recipient",db:"Shared PostgreSQL",publisher:"Delivery publisher"};
+const nodes={envoy,caller,api,db,publisher,queue,worker,push,mail,user};
+const names={envoy:"Envoy :8001",caller:"Caller",api:"Go API :8101",queue:"RabbitMQ",worker:"Go worker",push:"OneSignal",mail:"SMTP",user:"Recipient",db:"PostgreSQL",publisher:"Delivery publisher"};
 let width,height,scale,points,compact;
 let lines={};
 function layout(){
@@ -893,31 +1306,29 @@ function layout(){
   const span=Math.min(width,1750), vertical=Math.min(height,745);
   const point=(x,y)=>[(width-span)/2+span*x,(height-vertical)/2+vertical*y];
   points=compact?{
-    gateway:point(.167,.127),db:point(.835,.127),relay:point(.167,.327),api:point(.50,.327),
+    caller:point(.167,.127),db:point(.835,.127),envoy:point(.167,.327),api:point(.50,.327),
     publisher:point(.835,.327),queue:point(.835,.525),worker:point(.5,.525),
     push:point(.18,.706),mail:point(.82,.706),user:point(.5,.861)
   }:{
-    gateway:point(.087,.303),relay:point(.087,.727),api:point(.248,.727),db:point(.41,.303),
+    caller:point(.087,.303),envoy:point(.087,.727),api:point(.248,.727),db:point(.41,.303),
     publisher:point(.41,.727),queue:point(.577,.727),worker:point(.577,.303),
     push:point(.744,.18),mail:point(.744,.674),user:point(.913,.398)
   };
   lines={};
-  connect("gateway","db");connect("db","relay");connect("relay","api");connect("api","db");
+  connect("caller","envoy");connect("api","db");
   connect("db","publisher");connect("publisher","queue");connect("queue","worker");
-  connect("gateway","api");
+  connect("envoy","api");
   if(compact){
     const [x,y]=points.worker;
     storeLine("worker","db",[points.worker,[x+width*.154,y-48],[x+width*.154,points.db[1]+40],points.db]);
   }else connect("worker","db");
   connect("worker","push");connect("worker","mail");
   connect("push","user");connect("mail","user");
-  // A dedicated outer route carries the dashboard's REST calls via the gateway.
-  const [ux,uy]=points.user,[gx,gy]=points.gateway;
-  points.entry=[-16,gy];
-  connect("entry","gateway");
+  // A dedicated outer route carries the dashboard's REST calls via Envoy.
+  const [ux,uy]=points.user,[gx,gy]=points.envoy;
   const outer=compact?[[ux,uy],[width*.028,uy],[width*.028,gy],[gx,gy]]:
     [[ux,uy],[ux,12],[width*.49,12],[width*.49,54],[gx,54],[gx,gy]];
-  storeLine("user","gateway",outer);
+  storeLine("user","envoy",outer);
   render();
 }
 function storeLine(a,b,points){
@@ -967,7 +1378,7 @@ function packet(line,fraction,reverse,color){
   oval(x,y,radius,radius,color,"white",2);
 }
 function stateFor(index, time=1) {
-  return timeline[time<.64 && index>0 ? index-1 : index].state;
+  return timeline[time<.64 && index>firstDelivery ? index-1 : index].state;
 }
 function updateLedger(status){
   for(const key of ["ingress","outbox","push","mail"]){
@@ -975,7 +1386,7 @@ function updateLedger(status){
     const value=status[key];
     if(target.textContent===value)continue;
     target.textContent=value;
-    target.dataset.tone=["Acknowledged","Published","Delivered","Accepted"].includes(value)?"ok":
+    target.dataset.tone=["Saved","Published","Delivered","Accepted"].includes(value)?"ok":
       ["Failed","Unknown","Review","Uncertain","Duplicate risk","Retry due","Deferred"].includes(value)?"warning":"";
   }
 }
@@ -984,18 +1395,14 @@ function drawScene(){
   ctx.clearRect(0,0,width,height);
   const index=indexNow(), step=timeline[index], route=step.route;
   const time=position-index;
+  if(step.http){drawHttp(step,clamp((time-.04)/.88));return}
   const progress=clamp((time-.06)/.82)*(route.length-1);
   const leg=Math.max(0,Math.min(route.length-2,Math.floor(progress)));
   const from=route[leg],to=route[leg+1];
   const fraction=progress-leg;
-  const current=from==="entry" || (to && fraction>.52) ? to : from;
+  const current=to && fraction>.52 ? to : from;
   const status={...stateFor(index,time)};
-  if(step.waitSeconds){
-    const remaining=Math.ceil(step.waitSeconds*(1-time));
-    status.relay=remaining+"s left";
-    status.ingress="Retry in "+remaining+"s";
-  }
-  const accent=step.waitSeconds?"#b35a00":step.key==="fault"?"#c94517":step.key==="recovery"?green:blue;
+  const accent=step.key==="fault"?"#c94517":step.key==="recovery"?green:blue;
   updateLedger(status);
   const skipped=id=>id==="push"&&!hasPush()||id==="mail"&&!hasEmail();
   const activeLines=[];
@@ -1005,11 +1412,7 @@ function drawScene(){
     activeLines.push({line,reverse:line.a!==a});
   }
   for(const line of Object.values(lines)){
-    // Dashboard reads go directly to the API, bypassing the gateway outbox.
-    if(line.a==="gateway"&&line.b==="api"&&!route.includes("user"))continue;
-    if(line.a==="entry"&&!route.includes("entry"))continue;
-    if(line.a==="user"&&!route.includes("user"))continue;
-    if(line.a==="user"&&!route.includes("gateway"))continue;
+    if(line.a==="user"&&!route.includes("envoy"))continue;
     const faded=skipped(line.a)||skipped(line.b);
     if(faded)ctx.setLineDash([3,6]);
     const active=activeLines.some((item,i)=>i<=leg&&line===item.line);
@@ -1043,22 +1446,14 @@ function drawScene(){
     else draw();
     ctx.restore();
     const labelY=57*scale+nameSize*.42;
-    const shortNames={relay:"Gateway relay",publisher:"Job publisher",db:"PostgreSQL"};
-    const label=width<1050 && shortNames[key] || names[key];
+    const shortNames={publisher:"Job publisher",api:"Go API",envoy:"Envoy"};
+    const label=key==="caller"?el("caller").selectedOptions[0].text.replace(" · planned",""):width<1050 && shortNames[key] || names[key];
     const labelWidth=Math.max(label.length*nameSize*.58,status[key].length*smallSize*.55);
     box(-labelWidth/2-3,labelY-nameSize*.64,labelWidth+6,nameSize*1.45+smallSize+4,6,"#f7f9fd");
     const problem=["Offline","Timeout","Failed","No route","Key conflict","Duplicate risk","Uncertain"].includes(status[key]);
     textAt(label,0,labelY,nameSize,active?accent:ink,700);
     textAt(status[key],0,labelY+nameSize+5,smallSize,problem?"#b73f1e":done?green:active?accent:"#516581",active||done?600:500);
     ctx.restore();
-  }
-  if(step.waitSeconds){
-    const [x,y]=compact?[width*.5,points.gateway[1]]:[points.api[0],points.gateway[1]];
-    const radius=compact?23:32;
-    oval(x,y,radius,radius,"#fff9ee","#f7d9a8",4);
-    ctx.beginPath();ctx.arc(x,y,radius,-Math.PI/2,tau*(1-time)-Math.PI/2);
-    ctx.strokeStyle="#d47500";ctx.lineWidth=4;ctx.stroke();
-    textAt(Math.ceil(step.waitSeconds*(1-time))+"s",x,y,compact?14:19,"#9d4f00",700);
   }
   if(!compact && (step.key==="device"||step.key==="mailbox") && time>.54){
     const push=step.key==="device";
@@ -1095,8 +1490,7 @@ function render(){
     el("phase").textContent=step.phase;
     el("title").textContent=step.title;
     el("caption").textContent=step.caption;
-    el("detailTitle").textContent=step.label;
-    el("detailBody").textContent=step.body;
+    displayDetails(step,index);
     el("prev").disabled=index===0;
     el("next").disabled=index===timeline.length-1;
     el("scrub").setAttribute("aria-valuetext","Step "+(index+1)+". "+step.title);
@@ -1111,20 +1505,27 @@ function render(){
 }
 function animate(now){
   if(!playing)return;
-  if(lastFrame)position=Math.min(timeline.length,position+(now-lastFrame)*Number(el("speed").value)/(seconds*1000));
+  const previous=indexNow();
+  if(lastFrame)position=Math.min(timeline.length,position+Math.min(500,now-lastFrame)*Number(el("speed").value)/(seconds*1000));
+  const current=indexNow();
+  if(previous!==current){
+    if(el("stopFault").checked&&timeline[current].key==="fault"){seekTo(current);return}
+    if(el("stopResponse").checked&&current>=firstDelivery&&previous<firstDelivery&&!responsePaused){responsePaused=true;seekTo(firstDelivery-1,.99);return}
+  }
   lastFrame=now;
   render();
   if(position===timeline.length)setPlaying(false);
   else frame=requestAnimationFrame(animate);
 }
-let frame=0;
+let frame=0, responsePaused=false;
 function setPlaying(value){
+  if(position<firstDelivery-1||position>=timeline.length)responsePaused=false;
   playing=value;
   cancelAnimationFrame(frame);
   lastFrame=0;
   if(playing && position>=timeline.length)position=0;
   const complete=position>=timeline.length;
-  const review=complete && timeline.at(-1).key==="held";
+  const review=complete && el("scenario").value==="retryLimit";
   const label=playing?"Pause":complete?"Replay":"Play";
   el("play").title=label+" (Space)";
   el("play").setAttribute("aria-label",label);
@@ -1133,25 +1534,244 @@ function setPlaying(value){
   render();
   if(playing)frame=requestAnimationFrame(animate);
 }
+let trace,firstHttp,firstDelivery;
+function showTab(name){
+  tab=name;
+  lastIndex=-1;
+  render();
+}
+function displayDetails(step,index){
+  const planned=!step.http;
+  const mode=planned?"execution":tab;
+  document.querySelectorAll("#detailTabs button").forEach(button=>button.setAttribute("aria-pressed",button.dataset.tab===mode));
+  el("detailTabs").hidden=planned;
+  el("sourceLine").hidden=planned;
+  el("location").textContent=step.source||"";
+  const snippets={
+    launcher:"bootstrap.Serve()",boot:'return start(envoy, args)',socket:'socket_address: {address: 0.0.0.0, port_value: 8001}',
+    routes:'routes = append(routes, buildRoute(r.Path, method, mode, ""))',
+    sanitize:'local auth = headers:get("authorization")',jwt:'local_jwks: {filename: /etc/pmf/jwks.json}',
+    identity:'headers:replace("x-pmf-principal-id",id)',proxy:'connect_timeout: 3s',
+    compose:'UPSTREAM_URL: https://notification-service:8101',tls:'ClientAuth: tls.RequireAndVerifyClientCert',
+    server:'ln = tls.NewListener(ln, tc)',mux:'mux.HandleFunc(method+" "+path, handler)',
+    observe:'next.ServeHTTP(out, r)',limit:'r.Body = http.MaxBytesReader(w, r.Body, limit)',
+    principal:'p, verified := verifiedPrincipal(r)',policy:'return p.Kind == "service" && slices.Contains(senders, p.ID)',
+    body:'body, err := io.ReadAll(r.Body)',deadline:'ctx, cancel := context.WithTimeout(r.Context(), timeout)',
+    handler:'w.WriteHeader(status)\nio.WriteString(w, body)'
+  };
+  const snippet=snippets[Object.keys(locations).find(k=>locations[k]===step.source)];
+  el("excerpt").textContent=snippet||step.body;
+  el("requestId").textContent=step.id;
+  el("stageBadge").textContent=planned?"Planned · stages 06–13":step.acceptance?"Planned · Stage 05":request.caller===5?"Planned caller · Stage 04":"Implemented · Stage 04";
+  document.querySelector(".map").classList.toggle("planned",planned);
+  document.querySelector(".map").classList.toggle("transaction",!!step.acceptance);
+  el("scene").setAttribute("aria-label",step.title+". "+step.caption);
+  const labels=planned?["Notification","Delivery outbox","Push","Email"]:
+    step.acceptance?["Caller","Envoy","PostgreSQL","Response"]:["Client","Authentication","Authorization","Response"];
+  document.querySelectorAll(".ledger div").forEach((node,i)=>node.firstChild.textContent=labels[i]+" ");
+  let title=step.label,body=step.body;
+  if(!planned){
+    const {result}=trace;
+    updateHttpLedger(step);
+    if(mode==="request"){
+      title="Original HTTP request";
+      body=describeRequest(request,step.id);
+      if(request.shape==="valid")body+="\n\nSimulated JWT · t+"+request.clock+"s\n"+asJSON(request.header)+"\n"+asJSON(request.claims);
+    }
+    if(mode==="validation"){
+      title="Checks so far";
+      const rows=step.checks.slice();
+      if(index>=result.replyStart&&result.reason){
+        if(!result.reached)rows.push("— Go handler skipped");
+        rows.push("— Delivery skipped");
+      }
+      body=rows.join("\n")||"Waiting for checks";
+    }
+    if(mode==="response"){
+      title="Response";
+      body=index<result.replyStart?"Waiting for a response…":result.response+"\n\nOrigin: "+result.origin+" · Reached Go: "+(result.reached?"yes":"no")+(result.notificationId?"\nNotification: committed in PostgreSQL":"\nNotification writes: none");
+    }
+    if(mode==="compare"){
+      title="This request → successful example";
+      const corrected=result.reason?repair(request):request;
+      const normal=traceRequest(corrected,step.id).result;
+      body=(result.status||"Connection error")+" → "+normal.status+" · "+(result.reason||"Already accepted")+"\n"+
+        ["route","shape","header","claims","signer","clock","senders","spoof","body","fault"].filter(key=>asJSON(request[key])!==asJSON(corrected[key]))
+        .map(key=>{
+          const format=value=>key==="body"&&value.length>160?value.length+" characters":JSON.stringify(value);
+          return key+" · "+format(request[key])+" → "+format(corrected[key]);
+        }).join("\n");
+    }
+  }
+  el("detailTitle").textContent=title;
+  el("detailBody").textContent=body;
+  el("detailBody").scrollTop=mode==="validation"?el("detailBody").scrollHeight:0;
+  el("fix").hidden=planned||!trace.result.reason;
+  el("compare").hidden=planned||!trace.result.reason;
+  el("compare").textContent=tab==="compare"?"Show execution":"Compare success";
+  el("chapter").value=String(timeline.findIndex(item=>item.http===step.http&&item.phase===step.phase));
+}
+function repair(original){
+  const route=original.route>7?0:original.route;
+  const target=routes[route][2],user=target==="read"||target==="update";
+  const fixed={...original,route,fault:"",spoof:false};
+  if(target){
+    Object.assign(fixed,tokenFor(user));
+    if(!user&&original.senders.split(",").map(s=>s.trim()).includes("okr-service"))fixed.senders=original.senders;
+    if(original.caller!==0&&original.caller!==5)fixed.caller=user?1:2;
+  }
+  if(original.route!==route||new TextEncoder().encode(original.body).length>65536)fixed.body=route===0?JSON.stringify(sampleNotification()):"";
+  if(fixed.body&&routes[route][0]!=="GET"){
+    try{
+      const data=JSON.parse(fixed.body);
+      if(data&&typeof data==="object"){
+        for(const key of Object.keys(data))if(["source_service","principal_id","principal_type","caller_id","user_id"].includes(key.toLowerCase()))delete data[key];
+        fixed.body=JSON.stringify(data);
+      }
+    }catch{fixed.body="{}"}
+  }
+  return fixed;
+}
+function setPane(id){
+  document.querySelectorAll("#editorTabs button").forEach(b=>{
+    el(b.dataset.pane).hidden=b.dataset.pane!==id;
+    b.setAttribute("aria-pressed",b.dataset.pane===id);
+  });
+}
+function fillEditor(model){
+  el("authShape").value=model.shape;
+  el("signer").value=model.signer==="tampered"?"invalid":model.signer;
+  el("clock").value=model.clock;
+  el("senders").value=model.senders;
+  el("spoof").checked=model.spoof;
+  el("jwtHeader").value=asJSON(model.header);
+  el("claims").value=asJSON(model.claims);
+  el("payload").value=model.body;
+  el("editError").textContent="";
+  previewDraft();
+}
+function draft(){
+  const obj=id=>{
+    const value=JSON.parse(el(id).value);
+    if(!value||typeof value!=="object"||Array.isArray(value))throw Error("Use a JSON object for header and claims.");
+    return value;
+  };
+  const clock=el("clock").valueAsNumber;
+  if(!Number.isSafeInteger(clock)||clock<0)throw Error("Enter whole seconds from zero.");
+  return {...request,shape:el("authShape").value,signer:el("signer").value,header:obj("jwtHeader"),claims:obj("claims"),
+    senders:el("senders").value,clock,spoof:el("spoof").checked,body:el("payload").value};
+}
+function startCustom(model,play=false){
+  request=model;
+  if(!el("customOption")){
+    const option=new Option("Custom request","custom");
+    option.id="customOption";
+    el("scenario").prepend(option);
+  }
+  el("scenario").value="custom";
+  requestNumber++;
+  loadRequest(play);
+}
+function previewDraft(){
+  try{
+    const model=draft();
+    const preview=traceRequest(model,"preview");
+    const outcome=preview.result;
+    const details=preview.steps.at(-1).checks;
+    el("tokenChecks").textContent=[
+      (outcome.status||"Connection error")+" · "+outcome.origin+" · "+(outcome.reason||"Accepted"),
+      "Clock +"+model.clock+"s · 30s tolerance · 900s maximum lifetime",
+      ...details
+    ].join("\n");
+  }catch{
+    el("tokenChecks").textContent="Finish the JSON and clock fields to preview validation.";
+  }
+}
+function saveDraft(tampered){
+  try{
+    const model=draft();
+    if(tampered)model.signer="tampered";
+    el("editor").close();
+    startCustom(model);
+  }catch(error){el("editError").textContent=error.message}
+}
+function changePreset(){
+  const preset=el("scenario").value;
+  if(preset==="custom"){loadRequest(false);return}
+  el("customOption")?.remove();
+  const previousCaller=request.caller;
+  request=newRequest(preset);
+  if(isDelivery()&&[2,5].includes(previousCaller))request.caller=previousCaller;
+  requestNumber++;
+  loadRequest(false);
+}
+function changeCaller(){
+  const caller=el("caller").selectedIndex;
+  const model=newRequest(caller===1?"read":caller===4?"unknown":"ok");
+  model.caller=caller;
+  if(caller===3)model.claims.sub="service:user-service";
+  startCustom(model);
+}
 function loadRequest(play){
-  for(const option of el("scenario").querySelectorAll("[data-channel]")){
-    option.disabled=el("channels").value!=="both" && option.dataset.channel!==el("channels").value;
+  for(const option of deliveryOptions){
+    option.disabled=!!option.dataset.channel&&el("channels").value!=="both"&&option.dataset.channel!==el("channels").value;
   }
   if(el("scenario").selectedOptions[0]?.disabled)el("scenario").value="normal";
-  timeline=buildTimeline();
+  const future=isDelivery();
+  el("endpoint").value=request.route;
+  el("endpoint").options[0].text="POST  "+(request.fault==="direct"?"https://127.0.0.1:8101":baseURL)+inboxPath;
+  el("caller").selectedIndex=request.caller;
+  el("channels").parentElement.hidden=!future;
+  const id="req-"+String(requestNumber).padStart(4,"0");
+  trace=traceRequest(request,id,el("scenario").value);
+  firstHttp=trace.steps.findIndex(s=>s.phase==="Request");
+  timeline=trace.steps.slice();
+  firstDelivery=timeline.length;
+  if(trace.result.notificationId)timeline.push(...buildDelivery(trace.result.notificationId,id));
+  tab="execution";
   el("inspect").hidden=!timeline.some(step=>step.key==="fault");
+  el("chapter").replaceChildren();
+  const seen=new Set();
+  timeline.forEach((step,i)=>{
+    const name=(step.http&&!step.acceptance?"":"Planned · ")+step.phase;
+    if(!seen.has(name)){el("chapter").add(new Option(name,i));seen.add(name)}
+  });
   lastIndex=-1;
-  position=0;
-  el("requestId").textContent="Request #"+String(requestNumber).padStart(3,"0");
+  position=firstHttp;
+  el("requestId").textContent=id;
   el("scrub").max=timeline.length;
   document.querySelectorAll("#track i").forEach(part=>part.remove());
   for(const step of timeline){
     const part=document.createElement("i");
-    part.className=step.key;
+    part.className=step.key+(step.http&&!step.acceptance?"":" planned");
+    part.title=step.title;
     el("track").append(part);
   }
   if(!points)layout();
   setPlaying(play);
+}
+function seekTo(index,offset=.72){
+  position=Math.min(timeline.length,index+offset);
+  setPlaying(false);
+}
+function wireBuilder(){
+  el("scenario").onchange=changePreset;
+  el("channels").onchange=changePreset;
+  el("caller").onchange=changeCaller;
+  el("endpoint").onchange=()=>startCustom({...request,route:Number(el("endpoint").value),body:el("endpoint").value==="0"?JSON.stringify(sampleNotification()):"",fault:""});
+  el("reset").onclick=()=>{el("channels").value="both";el("scenario").value="ok";changePreset()};
+  el("edit").onclick=()=>{setPlaying(false);fillEditor(request);setPane("claimsPane");el("editor").showModal()};
+  el("cancelEdit").onclick=()=>el("editor").close();
+  el("editor").oninput=previewDraft;
+  el("advance").onclick=()=>{el("clock").value=Number(el("clock").value)+960;previewDraft()};
+  el("restoreToken").onclick=()=>fillEditor({...request,...tokenFor([1,2,3,4].includes(request.route)),body:el("payload").value});
+  el("tamper").onclick=()=>saveDraft(true);
+  el("issue").onclick=()=>saveDraft(false);
+  el("compare").onclick=()=>{setPlaying(false);showTab(tab==="compare"?"execution":"compare")};
+  el("fix").onclick=()=>startCustom(repair(request),true);
+  el("chapter").onchange=()=>seekTo(Number(el("chapter").value));
+  document.querySelectorAll("#editorTabs button").forEach(b=>b.onclick=()=>setPane(b.dataset.pane));
+  document.querySelectorAll("#detailTabs button").forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 }
 function jump(delta){
   const index=Math.min(timeline.length-1,Math.max(0,indexNow()+delta));
@@ -1168,14 +1788,12 @@ el("guideButton").onclick=()=>{
   setPlaying(false);
   el("guide").showModal();
 };
-el("channels").onchange=()=>{requestNumber++;loadRequest(playing)};
-el("scenario").onchange=()=>{requestNumber++;loadRequest(playing)};
 el("inspect").onclick=()=>{
   position=timeline.findIndex(step=>step.key==="fault")+.78;
   setPlaying(false);
 };
 document.addEventListener("keydown",event=>{
-  if(el("guide").open||event.target.matches("select,input")||event.altKey||event.ctrlKey||event.metaKey)return;
+  if(el("editor").open||el("guide").open||event.target.matches("select,input")||event.altKey||event.ctrlKey||event.metaKey)return;
   if(event.code==="Space"&&!event.target.matches("button")){
     event.preventDefault();setPlaying(!playing);
   }
@@ -1183,6 +1801,8 @@ document.addEventListener("keydown",event=>{
   if(event.key==="ArrowRight")jump(1);
 });
 document.addEventListener("visibilitychange",()=>{lastFrame=0});
+configureBuilder();
+wireBuilder();
 loadRequest(playing);
 new ResizeObserver(layout).observe(scene);
 </script>
