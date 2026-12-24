@@ -4,6 +4,22 @@ Run on 2026-12-23 using Go 1.27.4. Unit run elapsed 41.5s. 105 leaf cases or har
 
 See the [interactive simulator verification](#interactive-flow-simulator) for the browser results.
 
+## Request walkthrough verification
+
+On 2026-12-24, the Notification Service passed `go test -p 1 -count=1 ./...` and `go test -p 1 -count=1 -tags=integration ./tests/integration/postgres/...` with Go 1.27.4. The timings in the original results table below are from 2026-12-23.
+
+The [32-step walkthrough](docs/request-walkthrough.md) was checked against the local Stage 04 development stack. Each POST used a fresh request ID. The matching access logs showed where each request stopped.
+
+| Case | Request to `POST /api/v1/notifications` | Observed HTTP response | Matching logs |
+| --- | --- | --- | --- |
+| WALK-01 | [PowerShell example](docs/request-walkthrough.md#send-one-request) with the allowed service | PASS · 202 with `Demo: notification accepted` and the original request ID | Envoy and Go |
+| WALK-02 | Omit Authorization | PASS · 401 | Envoy only |
+| WALK-03 | Send `Bearer abc.def.ghi` | PASS · 401 | Envoy only |
+| WALK-04 | Use a valid user token for the POST | PASS · 403 | Envoy and Go |
+| WALK-05 | Supply `caller_id` in JSON with an authorized service token | PASS · 400 | Envoy and Go |
+
+The documentation check passed for the step sequence, 163 project links and anchors, Markdown table structure, code fences and JSON examples. The live POST checks exercise the static handler. Database acceptance remains planned for Stage 05.
+
 ## Results
 
 | Case ID | Suite | Case and source | Expected | Observed | Seconds | Rerun from repository root |

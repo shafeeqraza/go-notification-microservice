@@ -1,164 +1,866 @@
-# Follow one notification request through Envoy and Go
+Let's walk through this as if we're sitting together, debugging the application in VS Code, following a single request from Postman until we receive the response.
 
-Start with a single question. **When Postman sends a POST to port 8001, which line of code decides whether it receives a 202?** Open [router.go, line 50](../internal/transport/http/router.go#L50). You can already see the answer for today's development server.
+I'll use **our actual source code**, with clickable file links, and explain what happens behind the scenes whenever a library or framework takes over.
 
-```go
-demo("POST", "", application.Send, 202, "Demo: notification accepted")
+We'll follow this request.
+
+```http
+POST http://127.0.0.1:8001/api/v1/notifications
+
+Authorization: Bearer eyJhbGciOiJSUzI1NiIs...
+Content-Type: application/json
+X-Request-ID: learning-001
+
+{
+    "recipient_id": "user-123",
+    "subject": "New objective assigned",
+    "body": "Review your quarterly objective"
+}
 ```
 
-That line runs during startup. It registers a handler. The handler writes the response later, after a request passes every check. We'll follow both parts.
+Assume the JWT is valid and belongs to `okr-service`.
 
-**What you'll observe in Stage 04.** Envoy verifies the token. Go checks permission and writes a static response. No notification is saved or sent. The [offline simulator](../notification-flow.html) continues into planned Stage 05, where Go will commit a PostgreSQL transaction before replying.
+# 1. First, understand our architecture
 
-**Where to resume.** If both containers are already running, jump to [send one request](#send-one-request). If you're investigating a failure, use [the stopping points](#where-did-the-request-stop).
+We currently have two applications involved in this request.
 
-Keep the two checkouts side by side. Links to notification code are relative to this document. Sidecar links open the matching GitHub revision. Offline, open the displayed paths under `../auth-sidecar` from the notification repository root.
+| Application | Technology | Port | Responsibility |
+|---|---|---|---|
+| auth-sidecar | Go + Envoy (C++) + Lua | 8001 | Authentication and forwarding |
+| notification-service | Go | 8101 | Authorization and business logic |
 
-## What starts before you click Send?
+There are two separate execution phases.
 
-### 1. Docker publishes one port and two programs listen
+- **Startup phase** — Happens when we start our containers.
+- **Request phase** — Happens every time someone sends an HTTP request.
 
-Open [compose.yaml](../compose.yaml#L80) and compare these entries, shown here with the default host port.
+Understanding this distinction is essential because some of our files execute only once during startup.
+
+---
+
+# PART 1 — Application startup
+
+## Step 1. Docker starts our containers
+
+📄 [notification-service/compose.yaml](compose.yaml#L80)
 
 ```yaml
 envoy:
+  user: "${PMF_USER:-10001:10001}"
+  image: ${SIDECAR_IMAGE:-pmf-auth-sidecar:1.0.0}
+  networks: [proxy]
+  depends_on: [notification-service]
   ports:
-    - "127.0.0.1:8001:8001"
+    - "127.0.0.1:${ENVOY_PORT:-8001}:8001"
   environment:
+    <<: *jwt
     UPSTREAM_URL: https://notification-service:8101
 ```
 
-| Address | Who uses it? | What it means |
-| --- | --- | --- |
-| `127.0.0.1:8001` | Postman on your computer | Docker forwards traffic arriving at this host address to port 8001 inside the Envoy container. |
-| `0.0.0.0:8001` | Envoy inside its container | Envoy listens on all IPv4 interfaces in that container. |
-| `notification-service:8101` | Envoy on the shared Docker network | Docker DNS resolves the Go container's service name. The API's [listener settings](../compose.yaml#L62) use `:8101`. Compose leaves this port private. |
-
-Changing `ENVOY_PORT` changes the host port. Envoy still listens on 8001 inside its container. An app in a different container on the same network can call `http://envoy:8001`. Its own `127.0.0.1` points back to itself.
-
-### 2. The sidecar starts in Go and hands control to Envoy
-
-Read these files in the **auth-sidecar** checkout in order.
-
-| Open | Follow this call |
-| --- | --- |
-| [Dockerfile](https://github.com/shafeeqraza/auth-sidecar/blob/054ccb7c94cd1289f1dd5f8e95228064ee15ad36/Dockerfile#L8) | The final image contains Envoy plus our Go executable. Docker starts `/usr/local/bin/pmf serve`. |
-| [cmd/render/main.go](https://github.com/shafeeqraza/auth-sidecar/blob/054ccb7c94cd1289f1dd5f8e95228064ee15ad36/cmd/render/main.go#L13) | `main()` calls `bootstrap.Serve()` on the normal startup path. |
-| [internal/bootstrap/envoy.go](https://github.com/shafeeqraza/auth-sidecar/blob/054ccb7c94cd1289f1dd5f8e95228064ee15ad36/internal/bootstrap/envoy.go#L14) | `Serve()` loads settings and passes the template path, validator and launcher to `startEnvoy()`. |
-| [internal/bootstrap/settings.go](https://github.com/shafeeqraza/auth-sidecar/blob/054ccb7c94cd1289f1dd5f8e95228064ee15ad36/internal/bootstrap/settings.go#L26) | `loadSettings()` parses the HTTPS upstream, issuer, audience, key ID, time limits and mounted files. [checkKey()](https://github.com/shafeeqraza/auth-sidecar/blob/054ccb7c94cd1289f1dd5f8e95228064ee15ad36/internal/bootstrap/jwks.go#L10) checks the public key configuration. |
-| [internal/bootstrap/routes.go](https://github.com/shafeeqraza/auth-sidecar/blob/054ccb7c94cd1289f1dd5f8e95228064ee15ad36/internal/bootstrap/routes.go#L17) | `compileRoutes()` checks each [route policy](https://github.com/shafeeqraza/auth-sidecar/blob/054ccb7c94cd1289f1dd5f8e95228064ee15ad36/internal/policy/route.go#L18) and calls `buildRoute()`. Production mode currently keeps only health routes. |
-| [internal/bootstrap/envoy.go](https://github.com/shafeeqraza/auth-sidecar/blob/054ccb7c94cd1289f1dd5f8e95228064ee15ad36/internal/bootstrap/envoy.go#L24) | `renderBootstrap()` fills the YAML template, writes a temporary config and returns its path. `validateEnvoy()` checks it with `--mode validate`. |
-| [internal/bootstrap/exec_linux.go](https://github.com/shafeeqraza/auth-sidecar/blob/054ccb7c94cd1289f1dd5f8e95228064ee15ad36/internal/bootstrap/exec_linux.go#L8) | `launch()` replaces the Go process with Envoy using `syscall.Exec`. |
-
-Here's the handoff in our Linux launcher.
-
-```go
-return syscall.Exec(binary, append([]string{binary}, args...), os.Environ())
-```
-
-On success the Go launcher never returns. The same process ID now runs Envoy. A breakpoint in `bootstrap.Serve()` will fire when the container starts. Sending ten more POSTs won't hit it again.
-
-**Where did the route come from?** Compose mounts [deploy/routes.json](../deploy/routes.json#L6) at `/etc/pmf/routes.json`. Find this entry.
-
-```json
-{"method":"POST","path":"/api/v1/notifications"}
-```
-
-[buildRoute()](https://github.com/shafeeqraza/auth-sidecar/blob/054ccb7c94cd1289f1dd5f8e95228064ee15ad36/internal/bootstrap/routes.go#L55) matches the method and path, adds `pmf.mode = protected` and selects the JWT requirement named `access`. It also selects the upstream cluster `api` and a 20-second route timeout. A cluster is Envoy's name for a set of possible destinations. Here the set contains one service.
-
-Open [config/envoy.yaml.tmpl](https://github.com/shafeeqraza/auth-sidecar/blob/054ccb7c94cd1289f1dd5f8e95228064ee15ad36/config/envoy.yaml.tmpl#L29) and find `routes: {{json .Routes}}`. That's where the Go-generated route table goes. The template is rendered once at startup. Envoy uses the resulting configuration for subsequent requests.
-
-### 3. Where does the TCP socket actually open?
-
-In [config/envoy.yaml.tmpl](https://github.com/shafeeqraza/auth-sidecar/blob/054ccb7c94cd1289f1dd5f8e95228064ee15ad36/config/envoy.yaml.tmpl#L8) you'll find the line that prompted this walkthrough.
+Let's understand this line first.
 
 ```yaml
-socket_address: {address: 0.0.0.0, port_value: 8001}
+- "127.0.0.1:8001:8001"
 ```
 
-The YAML describes the socket. Envoy's compiled networking code asks the OS to create a socket, bind it to port 8001 and listen. On a new TCP connection a worker accepts a connected socket. The listening socket remains available for more clients. One persistent connection can carry several HTTP requests.
+It has three parts.
 
-For a Go comparison, imagine calling `net.Listen("tcp", ":8001")` followed by `Accept()` in a loop. Envoy uses worker event callbacks. [Envoy's request lifecycle](https://www.envoyproxy.io/docs/envoy/latest/intro/life_of_a_request) describes what happens between accepting the connection and running HTTP filters.
+| Value | Meaning |
+|---|---|
+| `127.0.0.1` | Your computer's loopback address |
+| First `8001` | Port on your computer |
+| Second `8001` | Port inside the Envoy container |
 
-### 4. Go starts a second listener on 8101
+Docker publishes the container port on your computer.
 
-Switch to **notification-service**. Both servers must be ready before our POST can succeed.
+```text
+Your computer
+127.0.0.1:8001
+       │
+       │ Docker port mapping
+       ▼
+Envoy container
+0.0.0.0:8001
+```
 
-1. [main.go](../main.go#L14) calls [config.Load()](../internal/config/config.go#L42), creates a shutdown context and calls `bootstrap.Run()`.
-2. [internal/bootstrap/application.go](../internal/bootstrap/application.go#L13) constructs the readiness probes, calls [NewRouterWithChecks()](../internal/transport/http/router.go#L20) and passes that router into `httpapi.Run()`. The notification POST is registered only when `cfg.Development` is true.
-3. [internal/transport/http/server.go](../internal/transport/http/server.go#L17) calls `net.Listen("tcp", cfg.HTTP.Addr)`. This is the actual Go listener. [serverTLS()](../internal/transport/http/tls.go#L13) loads the service certificate, key and trusted CA.
-4. [serve()](../internal/transport/http/server.go#L37) caps connections, wraps the listener in TLS and starts Go's HTTP server. These are the key lines, with intervening setup omitted.
+**Publishing a port and listening on a port are two different operations.**
+
+Docker makes the container port reachable. An application inside the container must actually listen for connections.
+
+In our case, that application is Envoy.
+
+Also remember this environment variable.
+
+```yaml
+UPSTREAM_URL: https://notification-service:8101
+```
+
+It tells our sidecar where to forward authenticated requests.
+
+We'll come back to it shortly.
+
+---
+
+## Step 2. What application starts inside auth-sidecar?
+
+📄 [auth-sidecar/Dockerfile](../auth-sidecar/Dockerfile#L8)
+
+```dockerfile
+FROM envoyproxy/envoy:v1.40.2@sha256:...
+
+COPY --from=build /render /usr/local/bin/pmf
+COPY config/ /opt/pmf/config/
+COPY filters/ /opt/pmf/filters/
+
+USER 10001:10001
+
+ENTRYPOINT ["/usr/local/bin/pmf"]
+CMD ["serve"]
+```
+
+Look carefully at the `FROM` instruction.
+
+We're using an existing Docker image that already contains the Envoy executable.
+
+Inside our container, we have two important executables.
+
+```text
+/usr/local/bin/pmf      ← Our Go application
+/usr/local/bin/envoy    ← Envoy's C++ application
+```
+
+When Docker starts the container, it executes the equivalent of:
+
+```bash
+/usr/local/bin/pmf serve
+```
+
+This takes us to our first Go file.
+
+---
+
+## Step 3. The auth-sidecar entry point
+
+📄 [auth-sidecar/cmd/render/main.go — line 13](../auth-sidecar/cmd/render/main.go#L13)
 
 ```go
-ln = netutil.LimitListener(ln, h.MaxConnections)
-ln = tls.NewListener(ln, tc)
-go func() { done <- server.Serve(ln) }()
-```
+func main() {
+    if len(os.Args) == 2 && os.Args[1] == "health" {
+        // Health check implementation
+        return
+    }
 
-**Why do you see a request every five seconds?** The [Compose health check](../compose.yaml#L100) runs `pmf health` as a separate command. Its [health branch](https://github.com/shafeeqraza/auth-sidecar/blob/054ccb7c94cd1289f1dd5f8e95228064ee15ad36/cmd/render/main.go#L14) sends a real `GET /health/live` to the local Envoy listener. That request has its own ID. It doesn't exercise the protected POST.
-
-## Send one request
-
-Use the [local setup](../README.md#run-locally) or [offline restart instructions](verify-offline.md) first. These examples assume development mode, default ports and the allowed sender `okr-service`.
-
-In PowerShell from `notification-service`, generate a short-lived development token and send a request. The example keeps the token in a variable and prints only the status, response body and request ID.
-
-```powershell
-$token = docker compose run --rm --no-deps --pull never -T devtoken service okr-service
-if ($LASTEXITCODE -ne 0 -or !$token) { throw 'Token generation failed' }
-$id = "learning-$([guid]::NewGuid())"
-$params = @{
-    Method = 'POST'
-    Uri = 'http://127.0.0.1:8001/api/v1/notifications'
-    Headers = @{ Authorization = "Bearer $token"; 'X-Request-ID' = $id }
-    ContentType = 'application/json'
-    Body = '{"recipient_id":"user-123","subject":"New objective assigned","body":"Review the objective"}'
+    if err := bootstrap.Serve(); err != nil {
+        log.Fatal(fmt.Errorf("sidecar startup: %w", err))
+    }
 }
-$response = Invoke-WebRequest @params -UseBasicParsing
-$response.StatusCode
-$response.Content
-$response.Headers['X-Request-ID']
-docker compose logs --no-color envoy notification-service | Select-String -SimpleMatch $id
 ```
 
-Envoy can buffer access logs. If only the Go line appears, wait a few seconds and rerun the last command with the same `$id`.
+Since Docker passed `serve`, the health-check condition is false.
 
-In Postman use the same URL, POST method, a fresh bearer token, an `X-Request-ID` such as `learning-001` and the same raw JSON body. Keep tokens out of shared logs and screenshots. If you reuse an ID, several requests may match your log search.
+Execution reaches:
 
-## What runs on each POST?
+```go
+bootstrap.Serve()
+```
 
-### 5. Envoy turns TCP bytes into an HTTP request
+Let's follow that function.
 
-On a fresh connection, Postman and the listener complete the TCP handshake. Postman sends the HTTP method, path, headers and body. The [HTTP connection manager](https://github.com/shafeeqraza/auth-sidecar/blob/054ccb7c94cd1289f1dd5f8e95228064ee15ad36/config/envoy.yaml.tmpl#L14) parses the bytes. If you're curious about the C++ side, search for `ConnectionManagerImpl::onData` in [Envoy's HTTP implementation](https://github.com/envoyproxy/envoy/blob/v1.40.2/source/common/http/conn_manager_impl.cc). The HTTP codec parses the stream and emits events such as receiving headers. Filters can start work before the entire body has arrived.
+---
 
-The [http_filters list](https://github.com/shafeeqraza/auth-sidecar/blob/054ccb7c94cd1289f1dd5f8e95228064ee15ad36/config/envoy.yaml.tmpl#L65) gives the execution order. Each filter can continue processing or end the request with a local response.
+## Step 4. Load the configuration
 
-### 6. Filter one cleans the headers
+📄 [auth-sidecar/internal/bootstrap/envoy.go — line 14](../auth-sidecar/internal/bootstrap/envoy.go#L14)
 
-Open [filters/sanitize.lua](https://github.com/shafeeqraza/auth-sidecar/blob/054ccb7c94cd1289f1dd5f8e95228064ee15ad36/filters/sanitize.lua#L11). Envoy calls `envoy_on_request(handle)`. The callback removes caller-supplied `x-pmf-*` identity fields and proxy control headers, checks the request ID and reads the selected route's metadata.
+```go
+func Serve() error {
+    c, err := settings()
+    if err != nil {
+        return err
+    }
+
+    return startEnvoy(
+        c,
+        "/opt/pmf/config/envoy.yaml.tmpl",
+        "/tmp",
+        validateEnvoy,
+        launch,
+    )
+}
+```
+
+The first function called is:
+
+```go
+settings()
+```
+
+📄 [auth-sidecar/internal/bootstrap/settings.go — line 22](../auth-sidecar/internal/bootstrap/settings.go#L22)
+
+```go
+func settings() (options, error) {
+    return loadSettings(os.Getenv, os.ReadFile)
+}
+```
+
+Inside `loadSettings()`, we read our environment variables.
+
+```go
+u, err := url.Parse(getenv("UPSTREAM_URL"))
+```
+
+Remember our Compose configuration?
+
+```yaml
+UPSTREAM_URL: https://notification-service:8101
+```
+
+Go parses that URL.
+
+```go
+c.Host = u.Hostname()
+c.Port, _ = strconv.Atoi(u.Port())
+```
+
+Our configuration now contains values equivalent to:
+
+```go
+options{
+    Host:     "notification-service",
+    Port:     8101,
+    Issuer:   "pmf-auth-dev",
+    Audience: "notification-service",
+    Kid:      "pmf-auth-dev-01",
+    Age:      900,
+    Skew:     30,
+}
+```
+
+Next, we load our JWT public key.
+
+```go
+keys, err := readFile("/etc/pmf/jwks.json")
+```
+
+And validate its configuration.
+
+```go
+if err = checkKey(keys, c.Kid); err != nil {
+    return c, err
+}
+```
+
+📄 [auth-sidecar/internal/bootstrap/jwks.go](../auth-sidecar/internal/bootstrap/jwks.go)
+
+This verifies that the configured public key has the expected format, algorithm and key ID.
+
+At this point, no incoming JWT has been verified. We're preparing the application to receive requests.
+
+---
+
+## Step 5. Load the notification service routes
+
+Still inside [settings.go — line 56](../auth-sidecar/internal/bootstrap/settings.go#L56).
+
+```go
+routes, err := readFile("/etc/pmf/routes.json")
+```
+
+Where does this file come from?
+
+📄 [notification-service/compose.yaml](compose.yaml#L94)
+
+```yaml
+volumes:
+  - ./deploy/routes.json:/etc/pmf/routes.json:ro
+```
+
+Docker mounts our notification service's route configuration inside the Envoy container.
+
+📄 [notification-service/deploy/routes.json](deploy/routes.json)
+
+```json
+[
+  {
+    "method": "GET",
+    "path": "/",
+    "public": true
+  },
+  {
+    "method": "GET",
+    "path": "/health/live",
+    "public": true
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/notifications"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/notifications"
+  }
+]
+```
+
+Notice our POST endpoint doesn't have:
+
+```json
+"public": true
+```
+
+Therefore, authentication is required.
+
+Next, Go executes:
+
+```go
+c.Routes, err = compileRoutes(
+    list,
+    env == "development",
+)
+```
+
+---
+
+## Step 6. Convert routes into Envoy configuration
+
+📄 [auth-sidecar/internal/bootstrap/routes.go — line 17](../auth-sidecar/internal/bootstrap/routes.go#L17)
+
+Inside `compileRoutes()`:
+
+```go
+mode := "protected"
+
+if r.Public {
+    mode = "public"
+}
+```
+
+By default, every route is protected.
+
+Then:
+
+```go
+routes = append(
+    routes,
+    buildRoute(r.Path, method, mode, ""),
+)
+```
+
+Let's enter `buildRoute()`.
+
+📄 [routes.go — line 55](../auth-sidecar/internal/bootstrap/routes.go#L55)
+
+```go
+match := object{"path": path}
+```
+
+We configure the expected path.
+
+```go
+if method != "" {
+    match["headers"] = []object{
+        {
+            "name": ":method",
+            "string_match": object{
+                "exact": method,
+            },
+        },
+    }
+}
+```
+
+We configure the expected HTTP method.
+
+Then comes an important part.
+
+```go
+item := object{
+    "match": match,
+    "route": object{
+        "cluster": "api",
+        "timeout": "20s",
+    },
+    // Route metadata
+}
+```
+
+We're telling Envoy:
+
+> When a request matches this method and path, forward it to the cluster named `api`, with a 20-second route timeout.
+
+Next:
+
+```go
+if mode == "protected" {
+    item["typed_per_filter_config"] = object{
+        jwtFilter: object{
+            "@type": "...",
+            "requirement_name": "access",
+        },
+    }
+}
+```
+
+This tells Envoy that the route requires JWT authentication using the requirement named `access`.
+
+The resulting configuration is equivalent to the following simplified YAML.
+
+```yaml
+match:
+  path: /api/v1/notifications
+  headers:
+    - name: ":method"
+      string_match:
+        exact: POST
+
+route:
+  cluster: api
+  timeout: 20s
+
+typed_per_filter_config:
+  envoy.filters.http.jwt_authn:
+    requirement_name: access
+```
+
+This is also how we make the sidecar reusable.
+
+A future service can supply its own `routes.json`, audience, certificates and upstream URL while using the same sidecar implementation.
+
+**One important detail:** Our notification routes are currently enabled in development mode. Production mode currently enables only the health routes.
+
+---
+
+## Step 7. Generate Envoy's final configuration
+
+Execution returns to:
+
+📄 [auth-sidecar/internal/bootstrap/envoy.go — line 24](../auth-sidecar/internal/bootstrap/envoy.go#L24)
+
+```go
+func startEnvoy(
+    c options,
+    templatePath,
+    tempDir string,
+    validate,
+    start processCommand,
+) error {
+    path, err := renderBootstrap(c, templatePath, tempDir)
+```
+
+The `renderBootstrap()` function reads:
+
+📄 [auth-sidecar/config/envoy.yaml.tmpl](../auth-sidecar/config/envoy.yaml.tmpl)
+
+This is a Go template.
+
+For example:
+
+```yaml
+issuer: {{json .Issuer}}
+audiences: [{{json .Audience}}]
+```
+
+Go replaces those placeholders.
+
+```yaml
+issuer: "pmf-auth-dev"
+audiences: ["notification-service"]
+```
+
+Similarly:
+
+```yaml
+socket_address:
+  address: {{json .Host}}
+  port_value: {{.Port}}
+```
+
+Becomes:
+
+```yaml
+socket_address:
+  address: notification-service
+  port_value: 8101
+```
+
+The generated configuration is saved in a temporary file.
+
+```go
+f, err := os.CreateTemp(tempDir, "bootstrap-*.yaml")
+```
+
+For example:
+
+```text
+/tmp/bootstrap-123456.yaml
+```
+
+Envoy will use this generated file.
+
+---
+
+## Step 8. Start the actual Envoy application
+
+📄 [envoy.go — line 31](../auth-sidecar/internal/bootstrap/envoy.go#L31)
+
+```go
+const envoy = "/usr/local/bin/envoy"
+
+args := []string{
+    "-c", path,
+    "--concurrency", "2",
+    "--log-level", "warning",
+}
+```
+
+First, we validate the configuration.
+
+```go
+if err := validate(envoy, args); err != nil {
+    return err
+}
+```
+
+This runs Envoy with `--mode validate`.
+
+If everything is correct:
+
+```go
+return start(envoy, args)
+```
+
+Remember that `start` was passed as `launch`.
+
+📄 [auth-sidecar/internal/bootstrap/exec_linux.go — line 8](../auth-sidecar/internal/bootstrap/exec_linux.go#L8)
+
+```go
+func launch(binary string, args []string) error {
+    return syscall.Exec(
+        binary,
+        append([]string{binary}, args...),
+        os.Environ(),
+    )
+}
+```
+
+### This is the most important part of the sidecar startup.
+
+`syscall.Exec()` replaces the currently running Go process with the Envoy executable.
+
+It's equivalent to launching:
+
+```bash
+/usr/local/bin/envoy \
+  -c /tmp/bootstrap-123456.yaml \
+  --concurrency 2 \
+  --log-level warning
+```
+
+After a successful `syscall.Exec()`, our original Go program is gone.
+
+Envoy is now running.
+
+```text
+Before syscall.Exec()
+
+PID 1 → Our Go bootstrap application
+
+After syscall.Exec()
+
+PID 1 → Envoy C++ application
+```
+
+This explains why you couldn't find `net.Listen()` inside our auth-sidecar Go code.
+
+**Our Go code prepares Envoy. Envoy handles the incoming traffic.**
+
+---
+
+# PART 2 — How Envoy listens on port 8001
+
+## Step 9. Envoy opens a TCP listener
+
+📄 [auth-sidecar/config/envoy.yaml.tmpl — line 7](../auth-sidecar/config/envoy.yaml.tmpl#L7)
+
+```yaml
+static_resources:
+  listeners:
+  - name: pmf
+    address:
+      socket_address:
+        address: 0.0.0.0
+        port_value: 8001
+```
+
+This is the exact configuration you asked about.
+
+When Envoy reads this configuration, its networking implementation asks the operating system to create a listening socket.
+
+Conceptually, if we were implementing this ourselves in Go, it would look like:
+
+```go
+listener, err := net.Listen("tcp", "0.0.0.0:8001")
+if err != nil {
+    log.Fatal(err)
+}
+
+for {
+    conn, err := listener.Accept()
+    if err != nil {
+        continue
+    }
+
+    go handleConnection(conn)
+}
+```
+
+This is illustrative Go code. Envoy implements its networking internally in C++ using an event-driven architecture.
+
+At the operating system level, the important operations are:
+
+| Operation | Purpose |
+|---|---|
+| `socket()` | Create a TCP socket |
+| `bind()` | Associate it with port 8001 |
+| `listen()` | Start accepting incoming connection attempts |
+| `accept()` | Obtain a connection to a particular client |
+
+Envoy uses worker threads and event callbacks to handle incoming connections efficiently. Our bootstrap requests two worker threads.
+
+You can read Envoy's explanation of these internals in its [Life of a Request documentation](https://www.envoyproxy.io/docs/envoy/latest/intro/life_of_a_request).
+
+### What does `0.0.0.0` mean?
+
+It means listen on all available IPv4 network interfaces inside the container.
+
+Docker separately restricts the published host port to `127.0.0.1`.
+
+At this point, Envoy is ready to receive requests.
+
+---
+
+# PART 3 — Postman sends a request
+
+## Step 10. A TCP connection is established
+
+You click **Send** in Postman.
+
+```http
+POST http://127.0.0.1:8001/api/v1/notifications
+```
+
+For a new connection, TCP performs a handshake.
+
+```text
+Postman                         Envoy
+   │                              │
+   │──────── SYN ────────────────►│
+   │◄─────── SYN-ACK ─────────────│
+   │──────── ACK ────────────────►│
+   │                              │
+   │     Connection established   │
+```
+
+Postman can now send HTTP data over that connection.
+
+For an HTTP/1.1 request, the data resembles:
+
+```http
+POST /api/v1/notifications HTTP/1.1
+Host: 127.0.0.1:8001
+Authorization: Bearer eyJhbGci...
+Content-Type: application/json
+X-Request-ID: learning-001
+Content-Length: ...
+
+{"recipient_id":"user-123"}
+```
+
+TCP delivers bytes.
+
+Something must understand that those bytes represent an HTTP request with a method, path, headers and body.
+
+That brings us to the next configuration.
+
+---
+
+## Step 11. Envoy parses the HTTP request
+
+📄 [envoy.yaml.tmpl — line 12](../auth-sidecar/config/envoy.yaml.tmpl#L12)
+
+```yaml
+filter_chains:
+- filters:
+  - name: envoy.filters.network.http_connection_manager
+```
+
+This loads Envoy's **HTTP Connection Manager**, commonly called HCM.
+
+Its responsibilities include:
+
+- Parsing HTTP requests.
+- Managing HTTP connections.
+- Processing request headers.
+- Matching routes.
+- Executing HTTP filters.
+- Managing request and response processing.
+
+If you want to see the actual C++ implementation behind this configuration, open Envoy's [conn_manager_impl.cc](https://github.com/envoyproxy/envoy/blob/v1.40.2/source/common/http/conn_manager_impl.cc) and search for:
+
+```cpp
+ConnectionManagerImpl::onData
+```
+
+One of the important operations there is:
+
+```cpp
+codec_->dispatch(data);
+```
+
+The codec processes incoming HTTP data and produces HTTP-level events.
+
+Conceptually, after parsing, Envoy understands our request as something like:
+
+```go
+Request{
+    Method: "POST",
+    Path:   "/api/v1/notifications",
+    Headers: map[string]string{
+        "Authorization": "Bearer eyJhbGci...",
+        "Content-Type":  "application/json",
+        "X-Request-ID":  "learning-001",
+    },
+}
+```
+
+The body can arrive in subsequent chunks while the headers are already being processed.
+
+### What happens next?
+
+📄 [envoy.yaml.tmpl — line 29](../auth-sidecar/config/envoy.yaml.tmpl#L29)
+
+```yaml
+route_config:
+  name: api
+  virtual_hosts:
+  - name: api
+    domains: ["*"]
+    routes: {{json .Routes}}
+```
+
+Remember the routes that our Go bootstrap generated?
+
+Envoy now has that routing table available.
+
+Our request matches:
+
+```text
+Method       POST
+Path         /api/v1/notifications
+Mode         protected
+Requirement  access
+Cluster      api
+Timeout      20s
+```
+
+Envoy can now process the configured HTTP filters.
+
+---
+
+# PART 4 — Authentication inside auth-sidecar
+
+## Step 12. Understand the filter execution order
+
+📄 [envoy.yaml.tmpl — line 65](../auth-sidecar/config/envoy.yaml.tmpl#L65)
+
+We have four HTTP filters configured in this order.
+
+```yaml
+http_filters:
+- name: pmf.sanitize
+
+- name: envoy.filters.http.jwt_authn
+
+- name: pmf.identity
+
+- name: envoy.filters.http.router
+```
+
+Think of these as middleware in Go.
+
+```text
+Incoming HTTP request
+        │
+        ▼
+1. sanitize.lua
+        │
+        ▼
+2. JWT Authentication
+        │
+        ▼
+3. identity.lua
+        │
+        ▼
+4. Envoy Router
+        │
+        ▼
+Notification Service
+```
+
+Each filter can continue processing or stop the request and return an error.
+
+Let's enter each one.
+
+---
+
+## Step 13. First filter — Sanitize the request
+
+📄 [envoy.yaml.tmpl — line 66](../auth-sidecar/config/envoy.yaml.tmpl#L66)
+
+```yaml
+- name: pmf.sanitize
+  typed_config:
+    "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua
+    clear_route_cache: false
+    default_source_code:
+      filename: /opt/pmf/filters/sanitize.lua
+```
+
+This tells Envoy to execute our Lua script.
+
+📄 [auth-sidecar/filters/sanitize.lua — line 11](../auth-sidecar/filters/sanitize.lua#L11)
 
 ```lua
-local meta = handle:route():metadata("pmf")
-local mode = meta:get("mode")
+function envoy_on_request(handle)
+    local headers = handle:headers()
 ```
 
-This is where the `mode` from `buildRoute()` is used. Missing paths get 404. Unsupported methods get 405. Public routes drop the bearer token. Our protected POST must supply exactly one bearer header within the configured size limit with a three-part JWT. A missing or malformed header gets 401 here.
+You might wonder who calls `envoy_on_request()`.
 
-**Try predicting the next step.** A caller sends `Bearer abc.def.ghi`. It has three parts, so it can pass this format check. The next filter still has to verify the token.
+Envoy automatically invokes this callback when the request reaches the Lua filter.
 
-### 7. Filter two verifies the JWT
+It's similar to how Go's HTTP server invokes an HTTP handler.
 
-In [config/envoy.yaml.tmpl](https://github.com/shafeeqraza/auth-sidecar/blob/054ccb7c94cd1289f1dd5f8e95228064ee15ad36/config/envoy.yaml.tmpl#L71), follow `access` to the provider `pmf`. The provider reads the bearer token, verifies the signature against the public key in `/etc/pmf/jwks.json` and checks issuer, audience and expiration. Our development issuer is `pmf-auth-dev` and the expected audience is `notification-service`.
+### 13.1 Remove untrusted identity headers
 
-The verification code ships inside Envoy. See [JWT Filter::decodeHeaders](https://github.com/envoyproxy/envoy/blob/v1.40.2/source/extensions/filters/http/jwt_authn/filter.cc) and search for `verifier->verify`. With the local JWKS configured, the proxy can do this work without a network call to an issuer.
+```lua
+for k,_ in pairs(headers) do
+    if k:match("^x%-pmf%-")
+        or k:match("^x%-envoy%-")
+        or k=="x-user-id"
+        or k=="x-caller-id"
+        or k=="x-service-name" then
 
-Look at `header_in_metadata` and `payload_in_metadata`. They give the next filter access to the verified JWT header and claims inside this request's stream. A verification failure ends the request in Envoy. The [local reply rules](https://github.com/shafeeqraza/auth-sidecar/blob/054ccb7c94cd1289f1dd5f8e95228064ee15ad36/config/envoy.yaml.tmpl#L45) turn local authentication failures into 401 responses. An upstream Go authorization failure keeps its 403.
+        remove[#remove+1] = k
+    end
+end
 
-### 8. Filter three creates the identity headers
+for _,k in ipairs(remove) do
+    headers:remove(k)
+end
+```
 
-Open [filters/identity.lua](https://github.com/shafeeqraza/auth-sidecar/blob/054ccb7c94cd1289f1dd5f8e95228064ee15ad36/filters/identity.lua#L31). This second `envoy_on_request()` callback reads the verified metadata and removes Authorization. [identity()](https://github.com/shafeeqraza/auth-sidecar/blob/054ccb7c94cd1289f1dd5f8e95228064ee15ad36/filters/identity.lua#L17) checks the RS256 algorithm, JWT type, key ID, subject and scope format. [valid_times()](https://github.com/shafeeqraza/auth-sidecar/blob/054ccb7c94cd1289f1dd5f8e95228064ee15ad36/filters/identity.lua#L10) checks issuance, expiry and optional start time with the configured lifetime and clock tolerance.
-
-For the sample request, `sub = service:okr-service` and `scope = notifications:send` become these headers.
+Suppose someone sends these headers from Postman.
 
 ```http
 X-PMF-Principal-Type: service
@@ -166,113 +868,2039 @@ X-PMF-Principal-ID: okr-service
 X-PMF-Scopes: notifications:send
 ```
 
-Notice why the order matters. The first filter erased caller-supplied versions of those headers. This filter builds fresh values using the verified token. The next connection authenticates the proxy that sends those values to Go.
+Our filter removes them.
 
-### 9. Filter four forwards the request and waits for the response
+Why?
 
-The [router filter](https://github.com/shafeeqraza/auth-sidecar/blob/054ccb7c94cd1289f1dd5f8e95228064ee15ad36/config/envoy.yaml.tmpl#L92) uses the matched route's `api` cluster. [Cluster configuration](https://github.com/shafeeqraza/auth-sidecar/blob/054ccb7c94cd1289f1dd5f8e95228064ee15ad36/config/envoy.yaml.tmpl#L96) resolves `notification-service` through Docker DNS. Envoy takes an existing connection from the pool or opens a new one, with a three-second connect timeout. The router's C++ entry point is [Filter::decodeHeaders in router.cc](https://github.com/envoyproxy/envoy/blob/v1.40.2/source/common/router/router.cc).
+Because the caller must prove its identity using the signed JWT. We cannot trust an identity that the caller simply writes into HTTP headers.
 
-For a new connection, check both sides of the TLS handshake.
+### 13.2 Validate the request ID
 
-| Who checks whom? | Code | What must match? |
-| --- | --- | --- |
-| Envoy checks Go | [Upstream TLS configuration](https://github.com/shafeeqraza/auth-sidecar/blob/054ccb7c94cd1289f1dd5f8e95228064ee15ad36/config/envoy.yaml.tmpl#L108) | The configured CA must trust the server certificate and its DNS identity must match the upstream host. |
-| Go checks Envoy | [serverTLS() and VerifyConnection](../internal/transport/http/tls.go#L26) | Go requires a verified client certificate with exactly one URI matching `spiffe://pmf.dev/notification-service/envoy`. |
-
-The JWT identifies the original caller. The TLS certificate identifies the proxy connecting to Go. Those checks answer different questions.
-
-Envoy forwards the POST over HTTPS with the verified identity headers and the request body. It keeps the original HTTP exchange open while Go works. Its workers can process other connections during that wait. The local Postman-to-Envoy hop in this example uses plain HTTP on loopback. Mutual TLS protects the Envoy-to-Go hop.
-
-## How Go handles the request
-
-### 10. Find the hidden call to ServeHTTP
-
-Open the installed Go standard library. In PowerShell, locate the relevant lines for your Go version.
-
-```powershell
-$server = Join-Path (go env GOROOT) 'src/net/http/server.go'
-Select-String -Path $server -SimpleMatch -Pattern 'l.Accept()', 'go c.serve(', 'c.readRequest(', 'serverHandler{c.server}.ServeHTTP', 'w.finishRequest()'
+```lua
+local id = headers:get("x-request-id")
 ```
 
-For HTTP/1.x, `Server.Serve` accepts a connection and starts `c.serve` in a goroutine. On that connection Go handles TLS, reads the request, prepares a response writer and calls the configured handler. The first handler is the one assigned by [router.go](../internal/transport/http/router.go#L61).
+The script checks its length, format and uniqueness.
 
-```go
-router.Handler = Observe(mux)
+If needed, it replaces an invalid request ID.
+
+Our request has:
+
+```http
+X-Request-ID: learning-001
 ```
 
-### 11. Read the middleware from the outside in
+This is useful later when debugging both services.
 
-Open the [route registration](../internal/transport/http/router.go#L43). The following is the expanded composition for this POST, with the local variable names retained. The server builds it once. Each request runs the returned handlers from the outside in.
+### 13.3 Check the route
+
+📄 [sanitize.lua — line 25](../auth-sidecar/filters/sanitize.lua#L25)
+
+```lua
+local meta = handle:route():metadata("pmf")
+local mode = meta:get("mode")
+```
+
+Remember the `mode` we generated in `buildRoute()`?
+
+This is where we consume it.
+
+```lua
+if mode=="missing" then
+    return reject(handle,404,"not_found","Not Found")
+end
+
+if mode=="method" then
+    return reject(
+        handle,
+        405,
+        "method_not_allowed",
+        "Method Not Allowed",
+        meta:get("allow")
+    )
+end
+```
+
+If the route is public:
+
+```lua
+if mode=="public" then
+    headers:remove("authorization")
+    return
+end
+```
+
+That explains why `/health/live` works without a JWT.
+
+Our endpoint is protected, so execution continues.
+
+### 13.4 Check the Authorization header
+
+📄 [sanitize.lua — line 33](../auth-sidecar/filters/sanitize.lua#L33)
+
+```lua
+local auth = headers:get("authorization")
+
+if not auth
+    or #auth > limit
+    or headers:getNumValues("authorization") ~= 1
+    or not auth:match(
+        "^[Bb][Ee][Aa][Rr][Ee][Rr] [%w_%-]+%.[%w_%-]+%.[%w_%-]+$"
+    ) then
+
+    return reject(
+        handle,
+        401,
+        "unauthorized",
+        "Unauthorized"
+    )
+end
+```
+
+This checks the basic format.
+
+| Incoming header | Result |
+|---|---|
+| Missing Authorization | 401 |
+| Empty Authorization | 401 |
+| `Bearer ` | 401 |
+| `Basic abc` | 401 |
+| Duplicate Authorization headers | 401 |
+| `Bearer abc.def.ghi` | Continue to JWT verification |
+
+The signature hasn't been verified yet.
+
+If everything looks correct, the Lua function finishes and Envoy continues to the second filter.
+
+---
+
+## Step 14. Second filter — Verify the JWT
+
+📄 [envoy.yaml.tmpl — line 71](../auth-sidecar/config/envoy.yaml.tmpl#L71)
+
+```yaml
+- name: envoy.filters.http.jwt_authn
+  typed_config:
+    "@type": type.googleapis.com/envoy.extensions.filters.http.jwt_authn.v3.JwtAuthentication
+
+    providers:
+      pmf:
+        issuer: {{json .Issuer}}
+        audiences: [{{json .Audience}}]
+
+        from_headers:
+          - name: Authorization
+            value_prefix: "Bearer "
+
+        local_jwks:
+          filename: /etc/pmf/jwks.json
+
+        forward: false
+        require_expiration: true
+        clock_skew_seconds: {{.Skew}}
+
+        header_in_metadata: header
+        payload_in_metadata: payload
+
+    requirement_map:
+      access:
+        provider_name: pmf
+```
+
+This is where the actual cryptographic verification happens.
+
+We use Envoy's built-in JWT authentication implementation.
+
+### Where is the actual verification code?
+
+It's part of Envoy's C++ source code.
+
+📄 [Envoy jwt_authn/filter.cc](https://github.com/envoyproxy/envoy/blob/v1.40.2/source/extensions/filters/http/jwt_authn/filter.cc)
+
+Search for:
+
+```cpp
+Filter::decodeHeaders
+```
+
+Inside that implementation, Envoy selects the configured verifier and invokes:
+
+```cpp
+verifier->verify(context_);
+```
+
+Our YAML configures that verifier. Envoy supplies the implementation.
+
+### What does it verify?
+
+Assume our JWT contains this header.
+
+```json
+{
+    "alg": "RS256",
+    "typ": "JWT",
+    "kid": "pmf-auth-dev-01"
+}
+```
+
+And this payload, with illustrative timestamps.
+
+```json
+{
+    "iss": "pmf-auth-dev",
+    "aud": "notification-service",
+    "sub": "service:okr-service",
+    "scope": "notifications:send",
+    "iat": 1800000000,
+    "exp": 1800000900
+}
+```
+
+Envoy performs the configured checks.
+
+| Check | Expected |
+|---|---|
+| Signature | Valid against the configured public key |
+| Issuer | `pmf-auth-dev` |
+| Audience | `notification-service` |
+| Expiration | Present and valid within clock tolerance |
+| Signing key | Compatible with the configured JWKS |
+
+The public key comes from:
+
+```yaml
+local_jwks:
+  filename: /etc/pmf/jwks.json
+```
+
+Docker mounts that file from our local `.devkeys` directory.
+
+Envoy can perform this verification locally without calling an Auth Service.
+
+If verification fails, Envoy returns `401 Unauthorized`. Our Notification Service never receives that request.
+
+### Where does the verified information go?
+
+These two settings are important.
+
+```yaml
+header_in_metadata: header
+payload_in_metadata: payload
+```
+
+Envoy stores the verified JWT information in internal request metadata.
+
+Conceptually:
+
+```json
+{
+    "envoy.filters.http.jwt_authn": {
+        "header": {
+            "alg": "RS256",
+            "typ": "JWT",
+            "kid": "pmf-auth-dev-01"
+        },
+        "payload": {
+            "sub": "service:okr-service",
+            "scope": "notifications:send"
+        }
+    }
+}
+```
+
+Our next Lua filter reads that metadata.
+
+You can also review the [official Envoy JWT authentication documentation](https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/jwt_authn_filter).
+
+---
+
+## Step 15. Third filter — Extract the verified identity
+
+📄 [auth-sidecar/filters/identity.lua — line 31](../auth-sidecar/filters/identity.lua#L31)
+
+```lua
+function envoy_on_request(handle)
+    local headers = handle:headers()
+
+    headers:remove("authorization")
+```
+
+We remove the original bearer token.
+
+Our Notification Service doesn't need to receive it because Envoy has already performed JWT verification.
+
+Next:
+
+```lua
+local jwt = handle:streamInfo()
+    :dynamicMetadata()
+    :get("envoy.filters.http.jwt_authn")
+```
+
+This retrieves the verified JWT data from Envoy's internal metadata.
+
+Then:
+
+```lua
+local kind,id,scopes = identity(
+    jwt,
+    math.floor(handle:timestamp()/1000)
+)
+```
+
+Let's enter `identity()`.
+
+📄 [identity.lua — line 17](../auth-sidecar/filters/identity.lua#L17)
+
+```lua
+local function identity(jwt,now)
+    if not jwt or not jwt.header or not jwt.payload then
+        return
+    end
+
+    local h,p = jwt.header,jwt.payload
+```
+
+Additional checks happen here.
+
+```lua
+if h.alg~="RS256"
+    or h.typ~="JWT"
+    or h.kid~=kid then
+    return
+end
+```
+
+We enforce our expected algorithm, token type and key ID.
+
+```lua
+if not valid_times(p, now) then
+    return
+end
+```
+
+📄 [identity.lua — line 10](../auth-sidecar/filters/identity.lua#L10)
+
+`valid_times()` checks our additional lifetime requirements, including:
+
+- Maximum token lifetime of 15 minutes.
+- Issued-at timestamp.
+- Expiration timestamp.
+- Clock tolerance of 30 seconds.
+- Optional `nbf` timestamp.
+
+Next, we extract the caller's identity.
+
+```lua
+local kind,id = p.sub:match(
+    "^(%a+):([%w._@%-]+)$"
+)
+```
+
+Our JWT contains:
+
+```json
+"sub": "service:okr-service"
+```
+
+The result is:
+
+```lua
+kind = "service"
+id = "okr-service"
+```
+
+Then:
+
+```lua
+local scopes = p.scope
+```
+
+Result:
+
+```lua
+scopes = "notifications:send"
+```
+
+Once all checks succeed, execution returns to `envoy_on_request()`.
+
+📄 [identity.lua — line 43](../auth-sidecar/filters/identity.lua#L43)
+
+```lua
+headers:replace("x-pmf-principal-type",kind)
+headers:replace("x-pmf-principal-id",id)
+
+if scopes~="" then
+    headers:replace("x-pmf-scopes",scopes)
+end
+```
+
+### Look at how our HTTP request has changed
+
+**Before entering Envoy**
+
+```http
+POST /api/v1/notifications
+
+Authorization: Bearer eyJhbGci...
+Content-Type: application/json
+X-Request-ID: learning-001
+```
+
+**After authentication**
+
+```http
+POST /api/v1/notifications
+
+X-PMF-Principal-Type: service
+X-PMF-Principal-ID: okr-service
+X-PMF-Scopes: notifications:send
+Content-Type: application/json
+X-Request-ID: learning-001
+```
+
+The request body remains available for forwarding.
+
+Authentication is now complete.
+
+We know which identity the trusted token issuer authenticated and which permissions it granted.
+
+The Notification Service will decide whether that identity is allowed to perform this particular operation.
+
+---
+
+# PART 5 — Forwarding to the Notification Service
+
+## Step 16. Fourth filter — Envoy Router
+
+📄 [envoy.yaml.tmpl — line 92](../auth-sidecar/config/envoy.yaml.tmpl#L92)
+
+```yaml
+- name: envoy.filters.http.router
+  typed_config:
+    "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+    suppress_envoy_headers: true
+```
+
+This is the component responsible for forwarding the request.
+
+Remember the route configuration generated earlier?
 
 ```go
-Guard(slots, int64(cfg.HTTP.MaxBodyBytes),
-    requirePrincipal(cfg.AllowedSenders, application.Send,
-        validateBody(
-            Deadline(cfg.HTTP.RequestTimeout,
-                text(202, "Demo: notification accepted"),
+"route": object{
+    "cluster": "api",
+    "timeout": "20s",
+}
+```
+
+Envoy now looks up the cluster named `api`.
+
+📄 [envoy.yaml.tmpl — line 96](../auth-sidecar/config/envoy.yaml.tmpl#L96)
+
+```yaml
+clusters:
+- name: api
+  type: STRICT_DNS
+  dns_lookup_family: V4_ONLY
+  connect_timeout: 3s
+
+  load_assignment:
+    cluster_name: api
+    endpoints:
+    - lb_endpoints:
+      - endpoint:
+          address:
+            socket_address:
+              address: {{json .Host}}
+              port_value: {{.Port}}
+```
+
+After Go renders the template:
+
+```yaml
+socket_address:
+  address: notification-service
+  port_value: 8101
+```
+
+How does Envoy know the IP address of `notification-service`?
+
+Docker provides DNS resolution between containers on their shared network.
+
+Both containers belong to the `proxy` network.
+
+```yaml
+notification-service:
+  networks: [proxy, default]
+
+envoy:
+  networks: [proxy]
+```
+
+Envoy resolves `notification-service` to the container's internal IP address.
+
+For example:
+
+```text
+notification-service → 172.20.0.3
+```
+
+That IP is illustrative and can change when containers are recreated.
+
+Envoy obtains an upstream connection to:
+
+```text
+https://notification-service:8101
+```
+
+It can reuse an existing connection or establish a new one.
+
+### Where is the actual forwarding code?
+
+📄 [Envoy source/common/router/router.cc](https://github.com/envoyproxy/envoy/blob/v1.40.2/source/common/router/router.cc)
+
+Search for:
+
+```cpp
+Filter::decodeHeaders
+```
+
+Envoy's router selects the upstream cluster and uses its HTTP connection pool to forward the request.
+
+If we implemented similar basic forwarding in Go, the concept would resemble:
+
+```go
+req, err := http.NewRequestWithContext(
+    ctx,
+    "POST",
+    "https://notification-service:8101/api/v1/notifications",
+    body,
+)
+
+req.Header.Set("X-PMF-Principal-Type", "service")
+req.Header.Set("X-PMF-Principal-ID", "okr-service")
+req.Header.Set("X-PMF-Scopes", "notifications:send")
+
+resp, err := client.Do(req)
+```
+
+This is illustrative code. Envoy handles connection pooling, HTTP forwarding, timeouts and response streaming internally.
+
+---
+
+## Step 17. Establish mutual TLS
+
+Before sending HTTP data over a new upstream connection, Envoy and Go establish mutual TLS.
+
+📄 [envoy.yaml.tmpl — line 108](../auth-sidecar/config/envoy.yaml.tmpl#L108)
+
+```yaml
+transport_socket:
+  name: envoy.transport_sockets.tls
+```
+
+Further down:
+
+```yaml
+tls_certificates:
+- certificate_chain:
+    filename: /etc/pmf/client.crt
+  private_key:
+    filename: /etc/pmf/client.key
+```
+
+Envoy presents its client certificate.
+
+```yaml
+validation_context:
+  trusted_ca:
+    filename: /etc/pmf/ca.crt
+```
+
+Envoy also verifies the Notification Service's server certificate, including its expected DNS identity.
+
+On the Go side, we have corresponding verification.
+
+📄 [notification-service/internal/transport/http/tls.go — line 26](internal/transport/http/tls.go#L26)
+
+```go
+return &tls.Config{
+    MinVersion:   tls.VersionTLS13,
+    Certificates: []tls.Certificate{pair},
+    ClientAuth:   tls.RequireAndVerifyClientCert,
+    ClientCAs:    roots,
+```
+
+This requires the client connecting to our Go server to present a trusted certificate.
+
+Then:
+
+```go
+VerifyConnection: func(cs tls.ConnectionState) error {
+    ids := cs.PeerCertificates[0].URIs
+
+    if len(ids) != 1 || ids[0].String() != c.ClientURI {
+        return errors.New("unexpected sidecar identity")
+    }
+
+    return nil
+},
+```
+
+Our expected sidecar identity is configured in Compose.
+
+```yaml
+EXPECTED_SIDECAR_URI: spiffe://pmf.dev/notification-service/envoy
+```
+
+This is why Go can trust the identity headers received from its authenticated sidecar.
+
+There are two different identities being verified.
+
+| Mechanism | Question answered |
+|---|---|
+| JWT | Which user or service initiated the request? |
+| mTLS | Is the application connecting to Go our assigned Envoy sidecar? |
+
+Once the TLS handshake succeeds, Envoy sends the HTTP request over that encrypted connection.
+
+---
+
+# PART 6 — Inside notification-service
+
+Now let's open our Go application.
+
+## Step 18. Where is Go listening on port 8101?
+
+The Go server has already started while Envoy was starting.
+
+Let's briefly rewind to its startup sequence.
+
+📄 [notification-service/main.go — line 14](main.go#L14)
+
+```go
+func main() {
+    cfg, err := config.Load()
+    if err != nil {
+        log.Fatal(err)
+    }
+
+    ctx, stop := signal.NotifyContext(
+        context.Background(),
+        os.Interrupt,
+        syscall.SIGTERM,
+    )
+    defer stop()
+
+    if err := bootstrap.Run(ctx, cfg); err != nil {
+        log.Fatal(err)
+    }
+}
+```
+
+### 18.1 Load configuration
+
+📄 [internal/config/config.go — line 42](internal/config/config.go#L42)
+
+```go
+func Load() (Config, error)
+```
+
+This reads our application configuration, including the settings provided through Compose.
+
+```yaml
+HTTP_ADDR: ":8101"
+
+NOTIFICATION_ALLOWED_SENDERS: okr-service
+
+HTTP_REQUEST_TIMEOUT: 5s
+HTTP_MAX_BODY_BYTES: 65536
+HTTP_MAX_IN_FLIGHT: 64
+```
+
+### 18.2 Construct the application
+
+📄 [internal/bootstrap/application.go — line 13](internal/bootstrap/application.go#L13)
+
+```go
+func Run(ctx context.Context, cfg config.Config) error {
+    checks := health.Checks{
+        // PostgreSQL and RabbitMQ health checks
+    }
+
+    return httpapi.Run(
+        ctx,
+        cfg,
+        httpapi.NewRouterWithChecks(cfg, checks),
+    )
+}
+```
+
+Two important things happen here.
+
+1. `NewRouterWithChecks()` constructs all HTTP handlers.
+2. `httpapi.Run()` starts the HTTP server.
+
+### 18.3 Open the TCP listener
+
+📄 [internal/transport/http/server.go — line 17](internal/transport/http/server.go#L17)
+
+```go
+func Run(
+    ctx context.Context,
+    cfg config.Config,
+    router *Router,
+) error {
+    ln, err := net.Listen("tcp", cfg.HTTP.Addr)
+```
+
+**Here is the actual `net.Listen()` you were looking for.**
+
+With our configuration, this becomes:
+
+```go
+ln, err := net.Listen("tcp", ":8101")
+```
+
+Next:
+
+```go
+tc, err := serverTLS(cfg.TLS)
+```
+
+This loads the TLS configuration we discussed earlier.
+
+Then:
+
+```go
+return serve(
+    ctx,
+    ln,
+    cfg.HTTP,
+    router,
+    router.Drain,
+    tc,
+)
+```
+
+Enter `serve()`.
+
+📄 [server.go — line 37](internal/transport/http/server.go#L37)
+
+```go
+ln = netutil.LimitListener(ln, h.MaxConnections)
+```
+
+This limits simultaneous connections.
+
+```go
+if tc != nil {
+    ln = tls.NewListener(ln, tc)
+}
+```
+
+This adds TLS handling to the TCP listener.
+
+Next:
+
+```go
+server := &http.Server{
+    Handler:           handler,
+    ReadHeaderTimeout: h.ReadHeaderTimeout,
+    ReadTimeout:       h.ReadTimeout,
+    WriteTimeout:      h.WriteTimeout,
+    IdleTimeout:       h.IdleTimeout,
+    MaxHeaderBytes:    h.MaxHeaderBytes,
+}
+```
+
+Finally:
+
+```go
+go func() {
+    done <- server.Serve(ln)
+}()
+```
+
+**This is where Go begins accepting incoming connections.**
+
+---
+
+## Step 19. What happens inside `server.Serve()`?
+
+This is Go's standard library implementation.
+
+You can actually open it on your computer.
+
+📄 [Go standard library — server.go, line 3533](<C:/Program Files/Go/src/net/http/server.go#L3533>)
+
+Inside `Serve()`, you'll find the connection acceptance loop.
+
+Simplified:
+
+```go
+for {
+    rw, err := l.Accept()
+
+    // Handle connection errors
+
+    c := s.newConn(rw)
+
+    go c.serve(connCtx)
+}
+```
+
+The important lines on your installed Go version are:
+
+- [Line 3578 — Accept the connection](<C:/Program Files/Go/src/net/http/server.go#L3578>)
+- [Line 3608 — Start handling the connection](<C:/Program Files/Go/src/net/http/server.go#L3608>)
+
+For the HTTP/1.x path, Go starts a goroutine to handle the connection.
+
+Inside `c.serve()`:
+
+📄 [Go server.go — line 1953](<C:/Program Files/Go/src/net/http/server.go#L1953>)
+
+Go performs the TLS handshake, reads the HTTP request and constructs the familiar:
+
+```go
+*http.Request
+```
+
+and:
+
+```go
+http.ResponseWriter
+```
+
+Eventually, execution reaches:
+
+📄 [Go server.go — line 2161](<C:/Program Files/Go/src/net/http/server.go#L2161>)
+
+```go
+serverHandler{c.server}.ServeHTTP(w, w.req)
+```
+
+Which ultimately invokes:
+
+```go
+handler.ServeHTTP(rw, req)
+```
+
+Now we're back inside our application's registered HTTP handlers.
+
+This is how an incoming network request becomes the `r *http.Request` that you normally work with in Go.
+
+---
+
+# PART 7 — Routing and middleware
+
+## Step 20. How did we register the endpoint?
+
+📄 [internal/transport/http/router.go — line 20](internal/transport/http/router.go#L20)
+
+```go
+func NewRouterWithChecks(
+    cfg config.Config,
+    checks health.Checks,
+) *Router {
+    router := &Router{}
+
+    mux := http.NewServeMux()
+```
+
+`http.NewServeMux()` creates Go's HTTP request router.
+
+Later:
+
+```go
+const inbox = "/api/v1/notifications"
+```
+
+Then we define a function called `demo`.
+
+```go
+demo := func(
+    method,
+    path,
+    permission string,
+    status int,
+    body string,
+) {
+    handler := validateBody(
+        Deadline(
+            cfg.HTTP.RequestTimeout,
+            text(status, body),
+        ),
+    )
+
+    register(
+        method,
+        inbox+path,
+        Guard(
+            slots,
+            int64(cfg.HTTP.MaxBodyBytes),
+            requirePrincipal(
+                cfg.AllowedSenders,
+                permission,
+                handler,
+            ),
+        ),
+    )
+}
+```
+
+And register our POST endpoint.
+
+📄 [router.go — line 50](internal/transport/http/router.go#L50)
+
+```go
+demo(
+    "POST",
+    "",
+    application.Send,
+    202,
+    "Demo: notification accepted",
+)
+```
+
+Let's expand everything so you can see what this registration actually creates.
+
+```go
+mux.HandleFunc(
+    "POST /api/v1/notifications",
+
+    Guard(
+        slots,
+        65536,
+
+        requirePrincipal(
+            []string{"okr-service"},
+            "notifications:send",
+
+            validateBody(
+
+                Deadline(
+                    5*time.Second,
+
+                    text(
+                        202,
+                        "Demo: notification accepted",
+                    ),
+                ),
             ),
         ),
     ),
 )
 ```
 
-At each step, look for `next(w, r)` or `next.ServeHTTP(...)`. That's how one layer hands control to the next. A failure followed by `return` skips the inner handlers.
-
-| Order | Where to stop | What to inspect |
-| --- | --- | --- |
-| 1 | [Observe](../internal/transport/http/middleware.go#L59) | Reads the request ID, stores it in the context and response header, wraps the writer and defers logging. Here `next` is the Go router. |
-| 2 | [ServeMux registration](../internal/transport/http/router.go#L26) | The mux matches `POST /api/v1/notifications` to the handler assembled above. Set a request breakpoint in Guard. The registration itself has already run. |
-| 3 | [Guard](../internal/transport/http/limits.go#L14) | Acquires an in-flight slot and applies the body limit. Defaults are 64 slots and 65,536 bytes. Full capacity returns 503 and an oversized body returns 413. |
-| 4 | [requirePrincipal](../internal/transport/http/auth.go#L23) | Calls [verifiedPrincipal](../internal/transport/http/auth.go#L41) to check verified TLS chains and read the principal headers. A missing or malformed identity gets 401. |
-| 5 | [Principal.Allows](../internal/notification/application/authorization.go#L21) | Requires the send scope, a service principal and membership in the configured sender list. A failed permission check gets 403. |
-| 6 | [Principal context](../internal/transport/http/auth.go#L36) | Adds the principal to the request context. Handlers can retrieve it using `PrincipalFromContext(r.Context())`. |
-| 7 | [validateBody](../internal/transport/http/limits.go#L32) | Reads the bounded body and validates nonempty JSON writes. Rejects identity overrides such as `source_service`. Restores the reader so the handler can read the body again. |
-| 8 | [Deadline](../internal/transport/http/deadline.go#L11) | Starts the five-second handler budget. The next handler receives a cancellable context and a writer that rejects late response headers. |
-| 9 | [text](../internal/transport/http/handlers.go#L10) | Writes the configured HTTP status and text. This is the last application handler in the current demo. |
-
-**Why can a valid token get 403?** Look at [authorization.go](../internal/notification/application/authorization.go#L21). After checking the required scope, the send policy evaluates this expression.
+Finally:
 
 ```go
-return p.Kind == "service" && slices.Contains(senders, p.ID)
+router.Handler = Observe(mux)
 ```
 
-For our example, Go sees a service named `okr-service` with the send scope. The [default sender list](../compose.yaml#L63) includes that ID. A different service with a valid token and the same scope still needs permission from the API.
+### Understanding the execution order
 
-### 12. Follow the response writer back to Postman
+Although we construct the handlers from the inside outward, an incoming request executes them from the outside inward.
 
-The code in [handlers.go](../internal/transport/http/handlers.go#L12) is short.
+```text
+Observe()
+    ↓
+ServeMux
+    ↓
+Guard()
+    ↓
+requirePrincipal()
+    ↓
+validateBody()
+    ↓
+Deadline()
+    ↓
+text()
+```
+
+This is the middleware pattern.
+
+Each middleware receives the next handler as an argument and decides whether to call it.
+
+---
+
+## Step 21. First middleware — Observe
+
+📄 [internal/transport/http/middleware.go — line 59](internal/transport/http/middleware.go#L59)
 
 ```go
-w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-w.WriteHeader(status)
-io.WriteString(w, body)
+func Observe(next http.Handler) http.HandlerFunc {
+    return func(w http.ResponseWriter, r *http.Request) {
+        start := time.Now()
+
+        id := requestID(r.Header)
 ```
 
-1. [deadlineWriter.WriteHeader](../internal/transport/http/deadline.go#L33) checks the deadline. Here `committed` means that the HTTP status has been chosen. It says nothing about database storage.
-2. [response.WriteHeader](../internal/transport/http/middleware.go#L45) records the status for logging and passes it to Go's HTTP writer. The body follows through the writers' `Write` methods.
-3. As the handlers return, Go cancels the deadline context, releases the slot and runs the [deferred log](../internal/transport/http/middleware.go#L66). The HTTP server finishes the response and flushes buffered output.
-4. Envoy receives the response over the private connection and relays the status, headers and body to the waiting caller. The [access log](https://github.com/shafeeqraza/auth-sidecar/blob/054ccb7c94cd1289f1dd5f8e95228064ee15ad36/config/envoy.yaml.tmpl#L35) includes the request ID, response code, flags and elapsed time.
+Our request ID is retrieved.
 
-The expected result is HTTP **202 Accepted** with the body `Demo: notification accepted`. Compare the response's `X-Request-ID` with both logs. A later request can reuse the connections.
+```text
+learning-001
+```
 
-## Where did the request stop?
+Then:
 
-Use a fresh request ID for each experiment. Search by ID so that periodic health checks don't confuse the results.
+```go
+r = r.WithContext(
+    context.WithValue(
+        r.Context(),
+        requestIDKey{},
+        id,
+    ),
+)
+```
 
-| Try this in development | Expected result | Where to look |
-| --- | --- | --- |
-| Remove the Authorization header | 401 | Envoy's sanitizer. Go should have no request log for this ID. |
-| Use an expired token beyond the clock tolerance | 401 | Envoy's JWT and identity filters. Go should have no request log for this ID. |
-| Use a valid user token on POST | 403 | Both logs. Inspect `Principal.Allows` in Go. |
-| Use an authorized token and add `"caller_id":"fake"` to the body | 400 | Both logs. Inspect `validateBody`. |
-| Send the original example | 202 | Both logs. Inspect the status passed to `text`. |
+We store the request ID inside the Go context so that other parts of the application can access it.
 
-See the [offline verification guide](verify-offline.md) for runnable failure cases and [test results](../test.md) for automated checks. To step through Go, use a debug build with symbols. The [default container build](../Dockerfile#L6) strips them.
+```go
+w.Header().Set("X-Request-ID", id)
+```
 
-## What changes when Stage 05 lands?
+We also add it to the response.
 
-The [planned acceptance handler](implementation/stages/05-acceptance.md) will replace the static POST handler. Go will derive the sender from the request context and use a stable `Idempotency-Key` to recognize retries. Use a fresh request ID to trace each HTTP attempt, even when retries share an idempotency key.
+Then:
 
-Go will save the receipt, inbox notification, requested channel records and initial delivery job in one PostgreSQL transaction. For a new request it must confirm the commit before sending 202. A matching retry can return the stored receipt. Envoy will relay the JSON receipt with its `notification_id` to the original caller. Publication and provider delivery proceed independently.
+```go
+out := &response{ResponseWriter: w}
+```
 
-In the simulator, **Planned · Transaction** shows these future writes. In the current server, a breakpoint in `text()` is the end of the POST path.
+We wrap the response writer so that we can record the HTTP status.
+
+Now look at this section.
+
+```go
+defer func() {
+    crashed := recover() != nil
+
+    if crashed && out.status == 0 {
+        fail(out, 500)
+    }
+
+    slog.Info(
+        "http request",
+        "request_id", id,
+        "method", r.Method,
+        "route", r.Pattern,
+        "status", out.status,
+        "duration", time.Since(start),
+        "panic", crashed,
+    )
+}()
+```
+
+Because this is a `defer`, it runs when the middleware finishes.
+
+Next:
+
+```go
+next.ServeHTTP(out, r)
+```
+
+What is `next` here?
+
+Remember:
+
+```go
+router.Handler = Observe(mux)
+```
+
+Therefore:
+
+```go
+next = mux
+```
+
+Execution enters Go's `ServeMux`, which finds our registered POST handler.
+
+The first handler for that route is `Guard()`.
+
+---
+
+## Step 22. Second middleware — Guard
+
+📄 [internal/transport/http/limits.go — line 14](internal/transport/http/limits.go#L14)
+
+```go
+func Guard(
+    slots chan struct{},
+    limit int64,
+    next http.HandlerFunc,
+) http.HandlerFunc {
+    return func(w http.ResponseWriter, r *http.Request) {
+```
+
+First:
+
+```go
+select {
+case slots <- struct{}{}:
+    defer func() { <-slots }()
+
+default:
+    fail(w, 503)
+    return
+}
+```
+
+Remember this configuration?
+
+```yaml
+HTTP_MAX_IN_FLIGHT: 64
+```
+
+During startup, we created a buffered channel.
+
+```go
+slots := make(chan struct{}, 64)
+```
+
+Every active protected request occupies one slot.
+
+| Active requests | Result |
+|---|---|
+| 1 | Allowed |
+| 30 | Allowed |
+| 64 | All slots occupied |
+| Another request while all 64 are occupied | 503 |
+
+When a request finishes, the deferred function releases its slot.
+
+Next, we check the body size.
+
+```go
+if r.ContentLength > limit {
+    fail(w, 413)
+    return
+}
+```
+
+Then:
+
+```go
+r.Body = http.MaxBytesReader(w, r.Body, limit)
+```
+
+This enforces the limit while reading the body, including when its full size wasn't declared upfront.
+
+Finally:
+
+```go
+next(w, r)
+```
+
+Execution enters `requirePrincipal()`.
+
+---
+
+## Step 23. Third middleware — Read the authenticated caller
+
+📄 [internal/transport/http/auth.go — line 23](internal/transport/http/auth.go#L23)
+
+```go
+func requirePrincipal(
+    senders []string,
+    permission string,
+    next http.HandlerFunc,
+) http.HandlerFunc {
+    return func(w http.ResponseWriter, r *http.Request) {
+
+        p, verified := verifiedPrincipal(r)
+```
+
+Let's follow `verifiedPrincipal()`.
+
+📄 [auth.go — line 41](internal/transport/http/auth.go#L41)
+
+```go
+func verifiedPrincipal(
+    r *http.Request,
+) (application.Principal, bool) {
+
+    if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 {
+        return application.Principal{}, false
+    }
+```
+
+First, we ensure the request arrived over a verified TLS connection.
+
+The TLS listener has already checked the sidecar's certificate identity.
+
+Next:
+
+```go
+kinds := r.Header.Values("X-PMF-Principal-Type")
+```
+
+Result:
+
+```go
+[]string{"service"}
+```
+
+Then:
+
+```go
+ids := r.Header.Values("X-PMF-Principal-ID")
+```
+
+Result:
+
+```go
+[]string{"okr-service"}
+```
+
+Then:
+
+```go
+scopes := r.Header.Values("X-PMF-Scopes")
+```
+
+Result:
+
+```go
+[]string{"notifications:send"}
+```
+
+After validating the header formats and checking for duplicates, we construct:
+
+```go
+return application.Principal{
+    Kind:   kinds[0],
+    ID:     ids[0],
+    Scopes: strings.Fields(
+        r.Header.Get("X-PMF-Scopes"),
+    ),
+}, true
+```
+
+Our application now has this Go object.
+
+```go
+Principal{
+    Kind: "service",
+    ID:   "okr-service",
+    Scopes: []string{
+        "notifications:send",
+    },
+}
+```
+
+Execution returns to `requirePrincipal()`.
+
+```go
+if !verified {
+    w.Header().Set("WWW-Authenticate", "Bearer")
+    fail(w, 401)
+    return
+}
+```
+
+Our identity is valid, so execution continues.
+
+---
+
+## Step 24. Authorization — Is this service allowed to send notifications?
+
+Still inside [auth.go — line 32](internal/transport/http/auth.go#L32).
+
+```go
+if !p.Allows(permission, senders) {
+    fail(w, 403)
+    return
+}
+```
+
+Now we're entering our application layer.
+
+📄 [internal/notification/application/authorization.go — line 21](internal/notification/application/authorization.go#L21)
+
+```go
+func (p Principal) Allows(
+    permission string,
+    senders []string,
+) bool {
+```
+
+The values passed to this function are:
+
+```go
+permission = "notifications:send"
+
+senders = []string{
+    "okr-service",
+}
+```
+
+First:
+
+```go
+if p.ID == "" ||
+    strings.ContainsAny(p.ID, " :,\t\r\n") ||
+    !slices.Contains(p.Scopes, permission) {
+
+    return false
+}
+```
+
+This checks whether the principal has the required scope and a valid ID.
+
+Then:
+
+```go
+switch permission {
+case Send:
+    return p.Kind == "service" &&
+        slices.Contains(senders, p.ID)
+
+case Read, Update:
+    return p.Kind == "user"
+
+default:
+    return false
+}
+```
+
+For our POST request, this evaluates to:
+
+```go
+return "service" == "service" &&
+    slices.Contains(
+        []string{"okr-service"},
+        "okr-service",
+    )
+```
+
+Result:
+
+```go
+true
+```
+
+### Why do we need this after Envoy already verified the JWT?
+
+Authentication and authorization answer separate questions.
+
+| Check | Result |
+|---|---|
+| Is the JWT authentic? | Yes |
+| Is the token intended for notification-service? | Yes |
+| Is the caller a service? | Yes |
+| Does it have `notifications:send`? | Yes |
+| Is it included in our sender allowlist? | Yes |
+
+Only now do we allow the operation.
+
+A valid JWT belonging to another service can still receive `403 Forbidden`.
+
+This also demonstrates why the authorization policy belongs in our application layer. It understands the Notification Service's business permissions without depending on JWT, Envoy or HTTP.
+
+---
+
+## Step 25. Store the principal in the request context
+
+Execution returns to:
+
+📄 [auth.go — line 36](internal/transport/http/auth.go#L36)
+
+```go
+next(
+    w,
+    r.WithContext(
+        context.WithValue(
+            r.Context(),
+            principalKey{},
+            p,
+        ),
+    ),
+)
+```
+
+The authenticated principal is stored in the request context.
+
+Later, a handler can retrieve it using our existing function:
+
+```go
+principal, ok := PrincipalFromContext(r.Context())
+```
+
+📄 [auth.go — line 14](internal/transport/http/auth.go#L14)
+
+This is how our future notification creation handler can determine who sent the notification.
+
+```go
+sourceService := principal.ID
+```
+
+The service identity comes from the authenticated request context.
+
+---
+
+## Step 26. Fourth middleware — Validate the request body
+
+📄 [internal/transport/http/limits.go — line 32](internal/transport/http/limits.go#L32)
+
+```go
+func validateBody(next http.HandlerFunc) http.HandlerFunc {
+    return func(w http.ResponseWriter, r *http.Request) {
+
+        body, err := io.ReadAll(r.Body)
+```
+
+This is where our Go application reads the request body.
+
+Next:
+
+```go
+var tooLarge *http.MaxBytesError
+
+if errors.As(err, &tooLarge) {
+    fail(w, 413)
+    return
+}
+```
+
+Then:
+
+```go
+checkJSON := (
+    r.Method == "POST" ||
+    r.Method == "PATCH"
+) && len(body) > 0
+```
+
+We check whether the body contains valid JSON and valid UTF-8.
+
+```go
+if err != nil ||
+    (checkJSON && (!utf8.Valid(body) || !json.Valid(body))) {
+
+    fail(w, 400)
+    return
+}
+```
+
+We also reject caller-supplied identity fields.
+
+```go
+switch strings.ToLower(field) {
+case "source_service",
+    "caller_id",
+    "principal_id",
+    "principal_type",
+    "user_id":
+
+    fail(w, 400)
+    return
+}
+```
+
+Finally:
+
+```go
+r.Body = io.NopCloser(bytes.NewReader(body))
+```
+
+### Why are we recreating the body?
+
+Because:
+
+```go
+io.ReadAll(r.Body)
+```
+
+consumes the request body stream.
+
+If a future handler tries to read it again, it would otherwise encounter the end of the stream.
+
+We recreate the reader so the next handler can access the body.
+
+Then:
+
+```go
+next(w, r)
+```
+
+---
+
+## Step 27. Fifth middleware — Apply the request deadline
+
+📄 [internal/transport/http/deadline.go — line 11](internal/transport/http/deadline.go#L11)
+
+```go
+func Deadline(
+    timeout time.Duration,
+    next http.HandlerFunc,
+) http.HandlerFunc {
+    return func(w http.ResponseWriter, r *http.Request) {
+
+        ctx, cancel := context.WithTimeout(
+            r.Context(),
+            timeout,
+        )
+
+        defer cancel()
+```
+
+Our configured timeout is five seconds.
+
+The handler receives a context with a five-second processing budget.
+
+```go
+out := &deadlineWriter{
+    ResponseWriter: w,
+    ctx: ctx,
+}
+
+next(out, r.WithContext(ctx))
+```
+
+In the future, this context should propagate through our application service and repository into PostgreSQL operations.
+
+For example:
+
+```go
+repo.Save(ctx, notification)
+```
+
+The database operation can then respect cancellation.
+
+The deadline middleware also prevents an expired handler from committing a new successful HTTP response.
+
+A context timeout is cooperative. The handler and its dependencies must respect cancellation.
+
+---
+
+# PART 8 — Where is the actual notification saved?
+
+## Step 28. Our current final handler
+
+📄 [internal/transport/http/handlers.go — line 10](internal/transport/http/handlers.go#L10)
+
+```go
+func text(status int, body string) http.HandlerFunc {
+    return func(w http.ResponseWriter, r *http.Request) {
+
+        w.Header().Set(
+            "Content-Type",
+            "text/plain; charset=utf-8",
+        )
+
+        w.WriteHeader(status)
+
+        io.WriteString(w, body)
+    }
+}
+```
+
+Remember our route registration?
+
+```go
+demo(
+    "POST",
+    "",
+    application.Send,
+    202,
+    "Demo: notification accepted",
+)
+```
+
+Therefore, the current handler effectively executes:
+
+```go
+w.Header().Set(
+    "Content-Type",
+    "text/plain; charset=utf-8",
+)
+
+w.WriteHeader(202)
+
+io.WriteString(w, "Demo: notification accepted")
+```
+
+**This is where our current Stage 04 implementation ends.**
+
+We have implemented:
+
+- TCP listeners.
+- HTTP routing.
+- JWT authentication.
+- Mutual TLS.
+- Authorization.
+- Request validation.
+- Request limits.
+- Timeout management.
+- Response handling.
+- Logging.
+
+We haven't implemented durable notification acceptance yet.
+
+### What will change in Stage 05?
+
+📄 [05-acceptance.md](docs/implementation/stages/05-acceptance.md)
+
+We'll replace the demo handler with a notification creation handler.
+
+The planned execution will look like:
+
+```text
+CreateHandler()
+    ↓
+AcceptNotificationService()
+    ↓
+NotificationRepository()
+    ↓
+PostgreSQL transaction
+    ├── BEGIN
+    ├── Reserve idempotency key
+    ├── Insert notification
+    ├── Insert delivery records
+    ├── Insert outbox event
+    └── COMMIT
+    ↓
+Return notification ID
+    ↓
+HTTP 202 Accepted
+```
+
+The future handler will conceptually resemble:
+
+```go
+func (h *Handler) Create(
+    w http.ResponseWriter,
+    r *http.Request,
+) {
+    principal, ok := PrincipalFromContext(r.Context())
+    if !ok {
+        fail(w, 401)
+        return
+    }
+
+    var input CreateNotificationRequest
+
+    if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+        fail(w, 400)
+        return
+    }
+
+    receipt, err := h.service.Accept(
+        r.Context(),
+        principal.ID,
+        r.Header.Get("Idempotency-Key"),
+        input,
+    )
+
+    if err != nil {
+        // Map the application error to an HTTP response.
+        return
+    }
+
+    w.Header().Set("Content-Type", "application/json")
+    w.WriteHeader(http.StatusAccepted)
+
+    json.NewEncoder(w).Encode(receipt)
+}
+```
+
+This is illustrative future code.
+
+The transaction must commit successfully, or an existing matching receipt must be confirmed, before returning `202`.
+
+---
+
+# PART 9 — How does the response travel back?
+
+## Step 29. Go writes the HTTP response
+
+Let's return to our existing implementation.
+
+```go
+w.WriteHeader(202)
+
+io.WriteString(w, "Demo: notification accepted")
+```
+
+You might be wondering what `w` actually is.
+
+```go
+w http.ResponseWriter
+```
+
+It is an interface supplied by Go's HTTP server and wrapped by our middleware.
+
+The response travels through these wrappers.
+
+```text
+text()
+    ↓
+deadlineWriter.WriteHeader()
+    ↓
+response.WriteHeader()
+    ↓
+Go's net/http ResponseWriter
+    ↓
+TLS connection
+    ↓
+Envoy
+```
+
+### First wrapper
+
+📄 [deadline.go — line 33](internal/transport/http/deadline.go#L33)
+
+```go
+func (w *deadlineWriter) WriteHeader(status int) {
+    if !w.committed && w.ctx.Err() == nil {
+        w.committed = true
+        w.ResponseWriter.WriteHeader(status)
+    }
+}
+```
+
+It ensures the deadline has not expired before committing the HTTP status.
+
+### Second wrapper
+
+📄 [middleware.go — line 45](internal/transport/http/middleware.go#L45)
+
+```go
+func (w *response) WriteHeader(status int) {
+    if w.status == 0 {
+        w.status = status
+        w.ResponseWriter.WriteHeader(status)
+    }
+}
+```
+
+This captures the status for logging.
+
+The underlying Go HTTP response writer handles encoding and sending the HTTP response.
+
+---
+
+## Step 30. Middleware finishes executing
+
+Remember the deferred functions?
+
+Now the call stack starts returning.
+
+```text
+text() finishes
+    ↑
+Deadline() cancels context
+    ↑
+validateBody() finishes
+    ↑
+requirePrincipal() finishes
+    ↑
+Guard() releases its slot
+    ↑
+ServeMux finishes
+    ↑
+Observe() logs the request
+```
+
+Our `Observe()` middleware executes its deferred logging code.
+
+📄 [middleware.go — line 66](internal/transport/http/middleware.go#L66)
+
+```go
+slog.Info(
+    "http request",
+    "request_id", id,
+    "method", r.Method,
+    "route", r.Pattern,
+    "status", out.status,
+    "duration", time.Since(start),
+    "panic", crashed,
+)
+```
+
+An example log would look like:
+
+```text
+INFO http request
+request_id=learning-001
+method=POST
+route="POST /api/v1/notifications"
+status=202
+duration=1.2ms
+panic=false
+```
+
+Go's HTTP server finishes the response and flushes any buffered output.
+
+📄 [Go standard library — server.go, line 2168](<C:/Program Files/Go/src/net/http/server.go#L2168>)
+
+```go
+w.finishRequest()
+```
+
+---
+
+## Step 31. Envoy receives the response
+
+Earlier, Envoy forwarded our request to Go.
+
+Throughout this exchange, Envoy maintained the relationship between the downstream request and the corresponding upstream request.
+
+```text
+Downstream connection
+Postman ←──────→ Envoy
+
+Upstream connection
+Envoy ←────────→ Notification Service
+```
+
+Envoy receives Go's response.
+
+```http
+HTTP/1.1 202 Accepted
+Content-Type: text/plain; charset=utf-8
+X-Request-ID: learning-001
+
+Demo: notification accepted
+```
+
+### Does Envoy wait for Go?
+
+**Yes.**
+
+Envoy keeps the original HTTP request open while waiting for the upstream response.
+
+However, its event-driven architecture allows the same worker thread to process other connections and requests during that time.
+
+For example:
+
+```text
+Request A → Waiting for Go
+Request B → Verifying JWT
+Request C → Returning 401
+Request D → Forwarding to Go
+Request E → Receiving 202
+```
+
+Each request progresses independently.
+
+Envoy's router and HTTP connection manager handle the response path internally. Responses traverse the HTTP filter chain in reverse order before being sent downstream.
+
+Our Lua scripts currently define request callbacks, so they don't perform additional custom response processing.
+
+---
+
+## Step 32. Envoy returns the response to Postman
+
+Envoy sends the HTTP response over the original client connection.
+
+It also records its access log.
+
+📄 [envoy.yaml.tmpl — line 35](../auth-sidecar/config/envoy.yaml.tmpl#L35)
+
+```yaml
+access_log:
+- name: envoy.access_loggers.stdout
+  typed_config:
+    log_format:
+      json_format:
+        request_id: "%REQ(X-REQUEST-ID)%"
+        duration_ms: "%DURATION%"
+        status: "%RESPONSE_CODE%"
+        flags: "%RESPONSE_FLAGS%"
+```
+
+An illustrative log:
+
+```json
+{
+    "request_id": "learning-001",
+    "duration_ms": 4,
+    "status": 202,
+    "flags": "-"
+}
+```
+
+Postman receives:
+
+```http
+HTTP/1.1 202 Accepted
+Content-Type: text/plain; charset=utf-8
+X-Request-ID: learning-001
+
+Demo: notification accepted
+```
+
+The request-response cycle is complete.
+
+The underlying TCP connections may remain open for reuse by subsequent requests.
+
+---
+
+# PART 10 — Complete file-by-file execution order
+
+Keep this section as your reference while reviewing the source code.
+
+## Auth-sidecar startup
+
+| Order | File | Function / operation |
+|---:|---|---|
+| 1 | [compose.yaml](compose.yaml#L80) | Start sidecar container |
+| 2 | [Dockerfile](../auth-sidecar/Dockerfile) | Execute `pmf serve` |
+| 3 | [main.go](../auth-sidecar/cmd/render/main.go#L13) | `main()` |
+| 4 | [envoy.go](../auth-sidecar/internal/bootstrap/envoy.go#L14) | `Serve()` |
+| 5 | [settings.go](../auth-sidecar/internal/bootstrap/settings.go#L26) | `loadSettings()` |
+| 6 | [jwks.go](../auth-sidecar/internal/bootstrap/jwks.go) | `checkKey()` |
+| 7 | [routes.go](../auth-sidecar/internal/bootstrap/routes.go#L17) | `compileRoutes()` |
+| 8 | [routes.go](../auth-sidecar/internal/bootstrap/routes.go#L55) | `buildRoute()` |
+| 9 | [envoy.go](../auth-sidecar/internal/bootstrap/envoy.go#L45) | `renderBootstrap()` |
+| 10 | [envoy.go](../auth-sidecar/internal/bootstrap/envoy.go#L39) | `validateEnvoy()` |
+| 11 | [exec_linux.go](../auth-sidecar/internal/bootstrap/exec_linux.go#L8) | `launch()` |
+| 12 | [envoy.yaml.tmpl](../auth-sidecar/config/envoy.yaml.tmpl#L7) | Envoy listens on 8001 |
+
+## Notification Service startup
+
+| Order | File | Function |
+|---:|---|---|
+| 1 | [main.go](main.go#L14) | `main()` |
+| 2 | [config.go](internal/config/config.go#L42) | `config.Load()` |
+| 3 | [application.go](internal/bootstrap/application.go#L13) | `bootstrap.Run()` |
+| 4 | [router.go](internal/transport/http/router.go#L20) | `NewRouterWithChecks()` |
+| 5 | [server.go](internal/transport/http/server.go#L17) | `Run()` |
+| 6 | [tls.go](internal/transport/http/tls.go#L13) | `serverTLS()` |
+| 7 | [server.go](internal/transport/http/server.go#L37) | `serve()` |
+| 8 | [server.go](internal/transport/http/server.go#L52) | `server.Serve(ln)` |
+
+## Every incoming POST request
+
+| Order | File | Function / operation |
+|---:|---|---|
+| 1 | [envoy.yaml.tmpl](../auth-sidecar/config/envoy.yaml.tmpl#L11) | TCP listener |
+| 2 | [envoy.yaml.tmpl](../auth-sidecar/config/envoy.yaml.tmpl#L14) | HTTP connection manager |
+| 3 | [sanitize.lua](../auth-sidecar/filters/sanitize.lua#L11) | `envoy_on_request()` |
+| 4 | [envoy.yaml.tmpl](../auth-sidecar/config/envoy.yaml.tmpl#L71) | JWT verification |
+| 5 | [identity.lua](../auth-sidecar/filters/identity.lua#L31) | `envoy_on_request()` |
+| 6 | [identity.lua](../auth-sidecar/filters/identity.lua#L17) | `identity()` |
+| 7 | [envoy.yaml.tmpl](../auth-sidecar/config/envoy.yaml.tmpl#L92) | Router forwards request |
+| 8 | [envoy.yaml.tmpl](../auth-sidecar/config/envoy.yaml.tmpl#L108) | Establish or reuse mTLS connection |
+| 9 | [middleware.go](internal/transport/http/middleware.go#L59) | `Observe()` handler |
+| 10 | [router.go](internal/transport/http/router.go#L50) | Match POST handler |
+| 11 | [limits.go](internal/transport/http/limits.go#L14) | `Guard()` handler |
+| 12 | [auth.go](internal/transport/http/auth.go#L23) | `requirePrincipal()` handler |
+| 13 | [auth.go](internal/transport/http/auth.go#L41) | `verifiedPrincipal()` |
+| 14 | [authorization.go](internal/notification/application/authorization.go#L21) | `Principal.Allows()` |
+| 15 | [limits.go](internal/transport/http/limits.go#L32) | `validateBody()` handler |
+| 16 | [deadline.go](internal/transport/http/deadline.go#L11) | `Deadline()` handler |
+| 17 | [handlers.go](internal/transport/http/handlers.go#L10) | `text()` handler |
+| 18 | [deadline.go](internal/transport/http/deadline.go#L33) | `deadlineWriter.WriteHeader()` |
+| 19 | [middleware.go](internal/transport/http/middleware.go#L45) | `response.WriteHeader()` |
+| 20 | [middleware.go](internal/transport/http/middleware.go#L66) | Deferred request logging |
+| 21 | [envoy.yaml.tmpl](../auth-sidecar/config/envoy.yaml.tmpl#L35) | Response forwarding and access logging |
+| 22 | Postman | Receives `202 Accepted` |
+
+---
+
+# PART 11 — How to debug this yourself
+
+I'd recommend following one request through both containers using a custom request ID.
+
+## 1. Open two terminals
+
+### Terminal 1 — Auth-sidecar logs
+
+```powershell
+docker compose logs -f envoy
+```
+
+### Terminal 2 — Notification Service logs
+
+```powershell
+docker compose logs -f notification-service
+```
+
+## 2. Send a request from Postman
+
+Add this header:
+
+```http
+X-Request-ID: learning-001
+```
+
+Send a request with a valid token.
+
+You should see the same request ID in both containers' request logs.
+
+## 3. Repeat with different scenarios
+
+| Test | Envoy access log | Go request log | Expected response |
+|---|---|---|---|
+| Missing JWT | Yes | No | 401 |
+| Invalid signature | Yes | No | 401 |
+| Expired JWT | Yes | No | 401 |
+| Valid JWT without send scope | Yes | Yes | 403 |
+| Valid JWT from unlisted service | Yes | Yes | 403 |
+| Valid JWT with invalid JSON | Yes | Yes | 400 |
+| Valid authorized request | Yes | Yes | 202 |
+
+## 4. Set these breakpoints when debugging Go
+
+| Breakpoint | What to inspect |
+|---|---|
+| [middleware.go:61](internal/transport/http/middleware.go#L61) | Incoming HTTP request |
+| [limits.go:16](internal/transport/http/limits.go#L16) | Request capacity |
+| [auth.go:25](internal/transport/http/auth.go#L25) | Verified principal |
+| [auth.go:45](internal/transport/http/auth.go#L45) | Headers received from Envoy |
+| [authorization.go:22](internal/notification/application/authorization.go#L22) | Permissions and scopes |
+| [limits.go:34](internal/transport/http/limits.go#L34) | Request body |
+| [handlers.go:13](internal/transport/http/handlers.go#L13) | HTTP response |
+| [middleware.go:71](internal/transport/http/middleware.go#L71) | Final status and duration |
+
+Our current Docker image uses stripped Go binaries, so attaching a source-level debugger requires a debug build with debugging symbols.
+
+---
+
+# The most important concept to remember
+
+Our entire architecture becomes easier to understand when you separate these five responsibilities.
+
+```text
+Docker
+    Makes port 8001 reachable.
+
+Envoy
+    Listens, parses HTTP, authenticates and forwards.
+
+Lua
+    Applies our custom authentication rules.
+
+Go net/http
+    Listens on 8101 and dispatches requests to handlers.
+
+Notification Service
+    Authorizes callers and executes business logic.
+```
+
+And there are three particularly important handoff points in our code.
+
+```go
+syscall.Exec(...)
+```
+
+**Hands control from our sidecar's Go bootstrap to Envoy.**
+
+```go
+server.Serve(ln)
+```
+
+**Hands incoming Go server connections to the HTTP standard library.**
+
+```go
+next(w, r)
+```
+
+**Hands an HTTP request from one middleware to the next handler.**
+
+Once you understand these three handoffs, you'll find it much easier to navigate both repositories and understand where each piece of functionality belongs.
