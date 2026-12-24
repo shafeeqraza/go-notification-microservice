@@ -29,12 +29,38 @@ func requestID(h http.Header) string {
 	return hex.EncodeToString(b[:])
 }
 
-var codes = map[int]string{400: "invalid_request", 401: "unauthorized", 403: "forbidden", 404: "not_found", 405: "method_not_allowed", 413: "request_too_large", 500: "internal_error", 503: "service_unavailable"}
+var codes = map[int]string{
+	400: "invalid_request",
+	401: "unauthorized",
+	403: "forbidden",
+	404: "not_found",
+	405: "method_not_allowed",
+	409: "idempotency_conflict",
+	413: "request_too_large",
+	415: "unsupported_media_type",
+	422: "validation_failed",
+	500: "internal_error",
+	503: "service_unavailable",
+}
+
+type errorResponse struct {
+	Code      string            `json:"code"`
+	Message   string            `json:"message"`
+	RequestID string            `json:"request_id"`
+	Fields    map[string]string `json:"fields,omitempty"`
+}
 
 func fail(w http.ResponseWriter, status int) {
+	writeError(w, status, http.StatusText(status), nil)
+}
+
+// Only pass public descriptions here. Parser and storage errors can contain request data.
+func writeError(w http.ResponseWriter, status int, message string, fields map[string]string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(map[string]string{"code": codes[status], "message": http.StatusText(status), "request_id": w.Header().Get("X-Request-ID")})
+	json.NewEncoder(w).Encode(errorResponse{
+		Code: codes[status], Message: message, RequestID: w.Header().Get("X-Request-ID"), Fields: fields,
+	})
 }
 
 type response struct {

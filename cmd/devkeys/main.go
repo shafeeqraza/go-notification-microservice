@@ -11,6 +11,12 @@ func main() {
 		log.Fatal("devkeys requires APP_ENV=development")
 	}
 	names := os.Args[1:]
+	if len(names) == 1 && names[0] == "--mailbox-only" {
+		if err := devkeys.Mailbox(".devkeys"); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if len(names) == 0 {
 		names = []string{"notification-service"}
 	}

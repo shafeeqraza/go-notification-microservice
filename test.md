@@ -1,5 +1,28 @@
 # Notification Service test results
 
+## Stage 05 validation responses · 2026-12-24
+
+- PASS. [TestCreateErrorResponse](internal/transport/http/tests/create_test.go) verifies 20 cases with exact status, content type, code, message, request ID and optional field map. The configured size limit appears for streamed and known-length requests. Unsafe field names and internal errors remain redacted.
+- PASS. Through the local Envoy listener on port 8001, an authorized POST without a key returned HTTP 400 and `The Idempotency-Key header is required.` A POST with just the email channel and a valid key returned HTTP 422 with five missing fields. PostgreSQL and RabbitMQ both reported up.
+- PASS. The full PostgreSQL suite took 64.792 s. The focused Stage 05 rerun after separating JSON decoding took 24.364 s. Both Go modules passed unit and architecture checks, module verification, vet with integration tags and build.
+
+## Stage 05 acceptance · 2026-12-24
+
+Go 1.27.4. Both modules passed module verification, unit and architecture tests, vet, build and Linux race checks. The race run used a disposable Go Alpine container with GCC. Database integration ran separately on PostgreSQL 17.
+
+| Check | Observed result |
+| --- | --- |
+| [Create handler](internal/transport/http/tests/create_test.go) and [domain rules](internal/notification/domain/notification_test.go) | PASS. Strict decoding, authorization boundary, validation errors, body and field limits, draining and redaction. |
+| [Fingerprint](internal/notification/application/accept_test.go) and [mailbox](internal/mailbox/keys_test.go) | PASS. Replay equivalence, changes to each delivery field, version handling, key rotation and tamper rejection. |
+| [Database acceptance](tests/integration/postgres/accept_test.go) | PASS. 100 simultaneous posts produced 64 initial 202s and 36 temporary 503s. All retries returned the same UUID. One receipt, one inbox entry, one event and two deliveries persisted. |
+| Transaction and recovery | PASS. Failure after each insert, blocked reservation released by rollback, changed content, two callers, read-only database, capacity rejection and replay. A wrapper simulated an unknown commit result. Tests discarded or corrupted a committed HTTP response before retry. |
+| Full PostgreSQL suite | PASS in 78.769 s including migrations, privileges and query plans. After adding read-only and response-loss checks the focused Stage 05 run passed in 8.559 s. |
+| Sidecar 1.1.0 with two services | PASS. Started offline, recovered after database bootstrap without restarting Go, accepted both channels without RabbitMQ, restarted in production mode and returned the original ID. |
+
+The gateway remains external. These checks use a simulated caller and local test credentials. No actual gateway lease, live provider delivery or forced host crash was tested.
+
+## Historical Stage 04 results
+
 Run on 2026-12-23 using Go 1.27.4. Unit run elapsed 41.5s. 105 leaf cases or harness checks passed. Elapsed times are in seconds. [Test commands and prerequisites](docs/testing.md).
 
 See the [interactive simulator verification](#interactive-flow-simulator) for the browser results.

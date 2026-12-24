@@ -2,28 +2,33 @@
 
 See the [13-stage implementation plan](docs/implementation/README.md) for the proposed design, feature breakdown and review checklists.
 
-The Linux containers run the Go API behind the [reusable Envoy sidecar](docs/implementation/stages/04a-envoy-sidecar.md). Envoy verifies access tokens. The API accepts the assigned Envoy client certificate over mutual TLS and authorizes each request. **The demo POST returns a static 202 without storing or sending anything.** Keep real traffic disconnected until durable acceptance and production trust are ready.
+The Linux containers run the Go API behind the [reusable Envoy sidecar](docs/implementation/stages/04a-envoy-sidecar.md). Envoy verifies access tokens. The API accepts the assigned Envoy client certificate over mutual TLS and authorizes each request. **POST now commits a receipt and inbox item to PostgreSQL.** External channels also create pending delivery rows and a shared outbox event. Publishing and provider calls start in later stages. The development inbox endpoints still return sample data.
 
 Follow [one POST from port 8001 to the Go handler and back](docs/request-walkthrough.md) to see which files run at startup, which functions run on each request and where to set breakpoints.
 
 ## Run locally
 
-See [Verify Stage 04 offline](docs/verify-offline.md) for a no-download restart, manual authorization checks and request tracing in PowerShell.
+See [Verify Stage 05 offline](docs/verify-offline.md) for a no-download restart, manual authorization checks and request tracing in PowerShell.
 
 Use Docker Compose with Linux containers. Keep `auth-sidecar` and `notification-service` as sibling directories. Run these commands from `notification-service`. Copy [.env.example](.env.example) to `.env` only on a fresh checkout, set `APP_ENV=development` and supply four distinct random dependency passwords. Existing users can remove legacy `JWT_SECRET` and `JWT_ISSUER=pmf-gateway` entries. Old HS256 tokens no longer work.
 
 ```powershell
-docker build -t pmf-auth-sidecar:1.0.0 ../auth-sidecar
+docker build -t pmf-auth-sidecar:1.1.0 ../auth-sidecar
 docker compose --profile tools build
 docker compose run --rm devkeys
+docker compose up -d --wait postgres
+docker compose run --rm bootstrap
+docker compose run --rm migrate up
 docker compose up -d --wait
 ```
 
-Key generation runs **once** and refuses to overwrite existing files. Run it before starting the containers. On native Linux, create a private `.devkeys` directory owned by your user and set `PMF_USER` to your numeric non-root `uid:gid` in `.env` so the tools and runtime can read the bind mounts. Docker Desktop uses the image default `10001:10001`. To rotate development keys, select a fresh `PMF_KEY_DIR`, generate again and recreate both containers. Secure the directory locally. Only `devtoken` receives the JWT signing key at issuance time.
+**Upgrading from Stage 04** - Set `SIDECAR_IMAGE=pmf-auth-sidecar:1.1.0` if pinned in `.env` and rebuild as above. With existing credentials, substitute `docker compose run --rm devkeys --mailbox-only` for the full generation command once. Skip it if `mailbox.json` already exists. Keep the existing database volume and run bootstrap and migrate as above.
 
-Use `docker compose up -d --wait envoy` for the HTTP demo without starting the database or broker. Compose still requires the password variables. Envoy publishes `127.0.0.1:8001` by default. Change `ENVOY_PORT` for another host port. The API's container port 8101 is private. The proxy and API communicate using TLS 1.3. Production mode exposes only health paths and refuses development key or token generation.
+Key generation runs **once** and refuses to overwrite existing files. Run it before starting the containers. On native Linux, create a private `.devkeys` directory owned by your user and set `PMF_USER` to your numeric non-root `uid:gid` in `.env` so the tools and runtime can read the bind mounts. Docker Desktop uses the image default `10001:10001`. To rotate development keys, select a fresh `PMF_KEY_DIR`, generate again and recreate both containers. Preserve the original mailbox key ring for stored destinations when changing TLS or JWT keys. Secure the directory locally. Only `devtoken` receives the JWT signing key at issuance time.
 
-Generate fresh 15-minute tokens and try the demo in PowerShell.
+Use `docker compose up -d --wait envoy` to check liveness without starting the database or broker. Compose still requires the password variables. Envoy publishes `127.0.0.1:8001` by default. Change `ENVOY_PORT` for another host port. The API's container port 8101 is private. The proxy and API communicate using TLS 1.3. Production mode exposes health paths and the protected POST and refuses development key or token generation.
+
+Generate fresh 15-minute tokens and create a real local inbox entry in PowerShell.
 
 ```powershell
 $api = 'http://127.0.0.1:8001/api/v1/notifications'
@@ -32,7 +37,10 @@ $userToken = docker compose run --rm devtoken user user-123
 $service = @{ Authorization = "Bearer $serviceToken" }
 $user = @{ Authorization = "Bearer $userToken" }
 
-Invoke-RestMethod -Method Post -Uri $api -Headers $service
+$service['Idempotency-Key'] = [guid]::NewGuid().ToString()
+$body = '{"recipient_id":"user-123","type":"okr.assigned","subject":"New objective","body":"Review it","channels":[]}'
+# Repeat the next command with the same headers and body to recover the same ID.
+Invoke-RestMethod -Method Post -Uri $api -Headers $service -ContentType application/json -Body $body
 Invoke-RestMethod -Uri $api -Headers $user
 Invoke-RestMethod -Uri "$api/unread-count" -Headers $user
 Invoke-RestMethod -Method Patch -Uri "$api/123/read" -Headers $user
@@ -45,8 +53,8 @@ The issuer is `pmf-auth-dev`. Envoy requires the `notification-service` audience
 | --- | --- | --- | --- |
 | GET | `/` | Public | 200, original JSON greeting |
 | GET | `/health/live` | Public | 200, Alive |
-| GET | `/health/ready` | Public | 200 in development with separate PostgreSQL and RabbitMQ results. Production and draining return 503. |
-| POST | `/api/v1/notifications` | Service | 202, static acceptance |
+| GET | `/health/ready` | Public | 200 when accepting writes, otherwise 503. |
+| POST | `/api/v1/notifications` | Service | 202 with committed `notification_id` |
 | GET | `/api/v1/notifications` | User | 200, static inbox |
 | GET | `/api/v1/notifications/unread-count` | User | 200, 0 |
 | PATCH | `/api/v1/notifications/{id}/read` | User | 200, static confirmation |
@@ -54,17 +62,20 @@ The issuer is `pmf-auth-dev`. Envoy requires the `notification-service` audience
 
 ### Readiness
 
-`GET /health/ready` runs an authenticated PostgreSQL ping and RabbitMQ connection check concurrently with a shared three-second deadline. Each uses its own runtime URL or local credentials. An unavailable, unconfigured or timed-out dependency reports `down`. The API starts without either dependency.
+`GET /health/ready` checks PostgreSQL schema compatibility, write access, capacity and broker connectivity. PostgreSQL must be writable and within budget. Broker availability is diagnostic. Missing configuration fails startup. A configured database can come online after startup. Liveness stays independent. Draining rejects new work and fails readiness.
 
-```json
-{"status":"ready","postgresql":"up","rabbitmq":"down"}
-```
+### Acceptance configuration
 
-The example shows a working demo with an unavailable broker. The demo serves static responses even when both checks fail. Production reports `not_ready` until durable acceptance is available. During shutdown the server skips new probes and returns 503 with `{"status":"not_ready"}`. Liveness never contacts either service.
+- Set `NOTIFICATION_STORAGE_BYTES` explicitly in production. Development defaults to 1 GiB. The API samples the notification schema's allocated table and index bytes every five seconds on demand. At 90% it declines new requests with 503 and still checks existing receipts. Allow headroom for concurrent writes, other schemas, WAL and growth. Monitor physical free space independently.
+- Mount `MAILBOX_KEYS_FILE` read-only (default `/etc/pmf/mailbox.json` in containers). Supply JSON shaped like `{"active":"k2","keys":{"k2":"<base64 of 32 random bytes>"}}`. Use independent secrets for each environment. Add the new key to all readers before activating it for writers, restart replicas to load changes, and retain older keys until existing records and backups no longer require them. Never regenerate a key under the same ID.
+- The API stores email destinations with AES-256-GCM. Envelope bytes are version 1, a one-byte key ID length, the ASCII key ID, a random 12-byte nonce and the sealed address including its tag. Associated data combines the versioned header through the key ID with the notification UUID string. Message content and metadata remain readable in PostgreSQL.
+- Keep one unambiguous recipient namespace per deployment. Authorized senders own the recipient-to-address mapping. Use production secrets, verified database TLS and encrypted disks and backups before live traffic. The bundled Compose deployment uses local development trust.
 
 ### HTTP behavior
 
-The table above describes development mode. POST and PATCH accept empty bodies or one valid JSON value. The demo checks syntax and rejects attempts to supply caller identity in the body. The default body limit is 64 KiB. Application errors use JSON with `code`, `message` and `request_id`. Supply a single X-Request-ID containing 1–128 ASCII letters, digits, dots, underscores or hyphens. The service echoes it or generates a new ID. This identifies one request attempt and cannot serve as a receipt or idempotency key.
+Follow the [Stage 05 request contract](docs/implementation/stages/05-acceptance.md#request-and-response-contract). Supply JSON and a stable `Idempotency-Key` per logical message. Matching retries return the same UUID. Valid changed content under the same sender and key returns 409. Retry transient failures with the original identity, key and payload. A 202 confirms durable acceptance. Provider delivery is asynchronous.
+
+The default body limit is 64 KiB. Application errors use JSON with `code`, `message` and `request_id`. Supply a single X-Request-ID containing 1–128 ASCII letters, digits, dots, underscores or hyphens. The service echoes it or generates a new ID. This identifies one request attempt and cannot serve as a receipt or idempotency key.
 
 See [.env.example](.env.example) for the complete HTTP settings. The initial limits are 256 accepted connections and 64 concurrent notification handlers. Saturation of the handler limit returns 503. No per-caller quota applies. Header reads allow 5s, total reads 10s, application work 5s and writes 20s. Keep the combined header and write budget below the gateway's 60s timeout. Idle keep-alive connections expire after 60s. Ctrl+C allows 10s for shutdown.
 
@@ -127,7 +138,7 @@ go test -count=1 -v -tags=integration ./tests/integration/postgres/...
 main.go                       HTTP startup and dependency wiring
 cmd/
   checkdeps/main.go           PostgreSQL and RabbitMQ connection check
-  devkeys/main.go             Development CA, mTLS and JWKS generator
+  devkeys/main.go             Development CA, mTLS, JWKS and mailbox keys
   devtoken/main.go            Local RS256 JWT generator
   migrate/main.go             Service-local migration command
   migrate/tests/              Migration command tests and tests.md
@@ -135,7 +146,9 @@ migrations/                   SQL pairs and administrator bootstrap
 tests/                        Startup and shutdown tests with tests.md
 tests/integration/postgres/   Disposable PostgreSQL tests and load fixture
 internal/
-  notification/application/   Principal and permission policies
+  notification/application/   Authorization, acceptance and replay policy
+  notification/domain/        Notification validation
+  mailbox/                    Destination encryption and rotation
   config/config.go            Environment and .env loading
   config/tests/               Configuration tests and tests.md
   migrate/                    Migration arguments and execution
@@ -143,9 +156,11 @@ internal/
   postgres/tests/             Pool tests and tests.md
   transport/http/
     auth.go                   Verified sidecar identity and permissions
+    create.go                 POST headers and receipt responses
+    create_json.go            Strict decoding and safe JSON error messages
     middleware.go             Request IDs, logs and recovery
     limits.go, deadline.go     Concurrency, body limits and timeouts
-    router.go                 Routes and static handlers
+    router.go                 Routes and development inbox handlers
     server.go                 HTTP listener and shutdown
     tests/                    Router and middleware tests with tests.md
 deploy/routes.json            Route contract for Envoy

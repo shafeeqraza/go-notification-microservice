@@ -29,12 +29,12 @@ func TestRoutes(t *testing.T) {
 		}{
 			{"GET", "/", 404, 200, `{"message":"Hello, world!"}`},
 			{"GET", "/health/live", 200, 200, "Alive"},
-			{"GET", "/health/ready", 503, 200, ""},
+			{"GET", "/health/ready", 503, 503, ""},
 			{"GET", "/missing", 404, 404, ""},
 			{"POST", "/health/live", 405, 405, ""},
-			{"PUT", "/api/v1/notifications", 404, 405, ""},
-			{"POST", "/api/v1/notifications", 404, 401, ""},
-			{"GET", "/api/v1/notifications", 404, 401, ""},
+			{"PUT", "/api/v1/notifications", 405, 405, ""},
+			{"POST", "/api/v1/notifications", 401, 401, ""},
+			{"GET", "/api/v1/notifications", 405, 401, ""},
 			{"GET", "/api/v1/notifications/unread-count", 404, 401, ""},
 			{"PATCH", "/api/v1/notifications/1/read", 404, 401, ""},
 			{"PATCH", "/api/v1/notifications/read-all", 404, 401, ""},
@@ -93,7 +93,7 @@ func TestNotificationAccess(t *testing.T) {
 		{"service cannot patch", "PATCH", inbox + "/123/read", "service", 403},
 		{"service cannot patch all", "PATCH", inbox + "/read-all", "service", 403},
 		{"user cannot send", "POST", inbox, "user", 403},
-		{"create", "POST", inbox, "service", 202},
+		{"missing content type", "POST", inbox, "service", 415},
 		{"list", "GET", inbox, "user", 200},
 		{"count", "GET", inbox + "/unread-count", "user", 200},
 		{"read", "PATCH", inbox + "/123/read", "user", 200},
@@ -119,7 +119,7 @@ func TestNotificationAccess(t *testing.T) {
 			res := httptest.NewRecorder()
 			router.ServeHTTP(res, req)
 			if tc.want < 300 {
-				expected := map[string]string{"create": "Demo: notification accepted", "list": "Demo: notification inbox", "count": "0", "read": "Demo: notification marked as read", "read all": "Demo: all notifications marked as read"}
+				expected := map[string]string{"list": "Demo: notification inbox", "count": "0", "read": "Demo: notification marked as read", "read all": "Demo: all notifications marked as read"}
 				if res.Body.String() != expected[tc.name] || res.Header().Get("Content-Type") != "text/plain; charset=utf-8" {
 					t.Error("wrong demo response")
 				}
@@ -168,6 +168,8 @@ func TestSaturatedDemo(t *testing.T) {
 	post := func(body io.Reader) int {
 		r := httptest.NewRequest("POST", "/api/v1/notifications", body)
 		setPrincipal(r, "service")
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Idempotency-Key", "K1")
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
 		return w.Code
@@ -190,7 +192,7 @@ func TestSaturatedDemo(t *testing.T) {
 		t.Error("health blocked")
 	}
 	close(b.release)
-	if <-done != 202 || post(nil) != 202 {
+	if <-done != 400 || post(nil) != 400 {
 		t.Error("capacity not restored")
 	}
 }
@@ -222,7 +224,7 @@ func TestReadiness(t *testing.T) {
 			}
 			w := request("/health/ready")
 			code, status := 503, "not_ready"
-			if dev {
+			if tc.pg == "up" {
 				code, status = 200, "ready"
 			}
 			var body map[string]string

@@ -16,4 +16,4 @@ Race checks require a supported Go and C toolchain. Each row in [test.md](../tes
 
 Run the database suite with Docker available using `go test -count=1 -tags=integration ./tests/integration/postgres/...`. See the [database case descriptions](../tests/integration/postgres/tests.md) and [manual HTTP checks](../docs/verify-offline.md).
 
-Run `node tests/notification-flow.mjs` with Node 22+ and Chrome or Edge to verify the offline walkthrough simulator. Set `CHROME_BIN` if the executable is outside the default locations. The [browser results](../test.md#interactive-flow-simulator) include simulated Stage 05 behavior. For the running Stage 04 code, follow the [request walkthrough](request-walkthrough.md).
+Run `node tests/notification-flow.mjs` with Node 22+ and Chrome or Edge to verify the offline walkthrough simulator. Set `CHROME_BIN` if the executable is outside the default locations. The [browser results](../test.md#interactive-flow-simulator) include simulated Stage 05 behavior. For the running Stage 05 code, follow the [request walkthrough](request-walkthrough.md).

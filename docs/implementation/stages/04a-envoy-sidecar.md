@@ -26,7 +26,7 @@ These are runtime inputs to the shared image. Validation must reject missing tru
 
 | Setting | Notification deployment | Example OKR deployment |
 | --- | --- | --- |
-| Image | `pmf-auth-sidecar:1.0.0` | Same digest |
+| Image | `pmf-auth-sidecar:1.1.0` | Same digest |
 | Published local port → Envoy | `127.0.0.1:8001 → 8001` | `127.0.0.1:8002 → 8001` |
 | `JWT_AUDIENCE` | `notification-service` | `okr-service` |
 | `UPSTREAM_URL` | `https://notification-service:8101` | `https://okr-service:8101` |
@@ -47,7 +47,7 @@ The route file declares allowed methods, paths and public exceptions. A small se
 ]
 ```
 
-Support exact paths and single-segment `{id}` placeholders. Register HEAD alongside GET. Default each listed route to protected. Permit public exceptions only for exact health routes and the development root greeting. Match using one normalized route decision throughout the filter chain. Return 404 on unknown paths and 405 with `Allow` for unsupported methods. Disallow production demo routes.
+Support exact paths and single-segment `{id}` placeholders. Register HEAD alongside GET. Default each listed route to protected. Permit public exceptions only for exact health routes and the development root greeting. Match using one normalized route decision throughout the filter chain. Return 404 on unknown paths and 405 with `Allow` for unsupported methods. Disallow production demo routes. Sidecar 1.1.0 enables protected routes in production only with an explicit `"production":true` flag. The notification POST is the only business route that opts in.
 
 ## Token contract
 
@@ -84,9 +84,11 @@ Return generic JSON errors with `code`, `message` and `request_id`. Invalid auth
 
 ## Prove reuse before release
 
-From the Notification Service checkout, build the candidate with `docker build -t pmf-auth-sidecar:1.0.0 ../auth-sidecar` and run `python ../auth-sidecar/tests/run.py`. The suite starts disposable instances using a fresh issuer key and an isolated network per pair. It compares local image IDs and checks that neither application publishes a port. The sidecar release is local only. Registry publication will supply the registry digest.
+From the Notification Service checkout, build the candidate with `docker build -t pmf-auth-sidecar:1.1.0 ../auth-sidecar` and run `python ../auth-sidecar/tests/run.py`. The suite starts disposable instances using a fresh issuer key and an isolated network per pair. It compares local image IDs and checks that neither application publishes a port. The sidecar release is local only. Registry publication will supply the registry digest.
 
-Tested local Linux image ID for the 1.0.0 candidate on 2026-12-22:
+The Stage 05 suite used sidecar 1.1.0 with image ID `sha256:aee466291626ca60200be8c46e91b93bfd11b3091386c58ef24eb635564bca20` on 2026-12-24.
+
+Historical local Linux image ID for the 1.0.0 candidate on 2026-12-22:
 
 ```text
 sha256:8babef271d00c90a88aced4ed0c90559d5aca3769fa9c5a6e0630d580f1f48e0

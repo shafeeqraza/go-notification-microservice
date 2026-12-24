@@ -52,7 +52,7 @@ services:
     build:
       context: .
       target: api
-    image: ${NOTIFICATION_IMAGE:-pmf-notification:stage04}
+    image: ${NOTIFICATION_IMAGE:-pmf-notification:stage05}
     pull_policy: never
     networks: [proxy, default]
     stop_grace_period: 15s
@@ -60,6 +60,11 @@ services:
       <<: *dependencies
       APP_ENV: ${APP_ENV:-production}
       HTTP_ADDR: ":8101"
+      MAILBOX_KEYS_FILE: /etc/pmf/mailbox.json
+      NOTIFICATION_STORAGE_BYTES: ${NOTIFICATION_STORAGE_BYTES:-}
+      DB_MIN_CONNS: ${DB_MIN_CONNS:-0}
+      DB_MAX_CONNS: ${DB_MAX_CONNS:-4}
+      DB_OPERATION_TIMEOUT: ${DB_OPERATION_TIMEOUT:-5s}
       NOTIFICATION_ALLOWED_SENDERS: ${NOTIFICATION_ALLOWED_SENDERS-okr-service}
       EXPECTED_SIDECAR_URI: spiffe://pmf.dev/notification-service/envoy
       HTTP_READ_HEADER_TIMEOUT: ${HTTP_READ_HEADER_TIMEOUT:-5s}
@@ -73,13 +78,14 @@ services:
       HTTP_MAX_CONNECTIONS: ${HTTP_MAX_CONNECTIONS:-256}
       HTTP_MAX_IN_FLIGHT: ${HTTP_MAX_IN_FLIGHT:-64}
     volumes:
+      - {type: bind, source: "${PMF_KEY_DIR:-./.devkeys}/mailbox.json", target: /etc/pmf/mailbox.json, read_only: true, bind: {create_host_path: false}}
       - {type: bind, source: "${PMF_KEY_DIR:-./.devkeys}/ca/ca.crt", target: /etc/pmf/ca.crt, read_only: true, bind: {create_host_path: false}}
       - {type: bind, source: "${PMF_KEY_DIR:-./.devkeys}/notification-service/server.crt", target: /etc/pmf/server.crt, read_only: true, bind: {create_host_path: false}}
       - {type: bind, source: "${PMF_KEY_DIR:-./.devkeys}/notification-service/server.key", target: /etc/pmf/server.key, read_only: true, bind: {create_host_path: false}}
 
   envoy:
     user: "${PMF_USER:-10001:10001}"
-    image: ${SIDECAR_IMAGE:-pmf-auth-sidecar:1.0.0}
+    image: ${SIDECAR_IMAGE:-pmf-auth-sidecar:1.1.0}
     networks: [proxy]
     depends_on: [notification-service]
     ports:

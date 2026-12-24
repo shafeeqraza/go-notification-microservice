@@ -2,11 +2,32 @@
 
 [All stages](../README.md) · [Previous](04-jwt-access.md) · [Next](06-publisher.md)
 
-**Goal** — Accept one notification durably even when the gateway loses the response. This stage depends on the stage 02 schema and stage 04 trusted service identities.
+**Status** — Implemented in development and production modes. The POST returns a durable JSON receipt. A caller that loses the response can retry and recover the same notification ID.
+
+**Scope** — Commit the inbox item and any work needed for external delivery in PostgreSQL. HTTP 202 means the service has accepted responsibility for that work. Publishing starts in [Stage 06](06-publisher.md), delivery in [Stage 07](07-worker.md) and inbox reads in [Stage 08](08-inbox.md).
+
+## Decisions and assumptions
+
+| Decision | Stage 05 plan |
+| --- | --- |
+| Recipient identity · agreed | Keep `recipient_id` as the sole, opaque string identifier. No organization or employee fields, lookup or ID conversion. |
+| Email ownership · agreed | Each authorized sending service supplies the correct address for the recipient. The API checks syntax. It cannot verify ownership. |
+| Identity scope · deployment constraint | User IDs are not globally unique today. Only serve one unambiguous recipient namespace per deployment. Before sharing an inbox or push target across overlapping IDs, establish a unique identity mapping and migrate existing records. |
+| Email storage | Keep the encrypted destination column. See [mailbox key setup](../../../README.md#acceptance-configuration). |
+| Replay age · planning default | Allow gateway replay for up to 30 days from first submission, including outages and manual recovery. Confirm with the gateway owner. Keep automated deletion disabled. |
+
+The limits and error mappings below apply to the Go API. A future gateway must preserve the original verified sender across retries.
 
 ## Request and response contract
 
-The gateway sends `POST /api/v1/notifications` with a service bearer token, `Content-Type: application/json` and a stable `Idempotency-Key`. Its outbox owns retries until a valid acceptance arrives. The body below is a proposed example.
+An authorized service can call Envoy directly. When the gateway is connected, its outbox owns retries until it persists a valid receipt. Generate the key once per intended notification and reuse it with the same payload, including after token refresh.
+
+```http
+POST /api/v1/notifications HTTP/1.1
+Authorization: Bearer <service-token>
+Content-Type: application/json
+Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000
+```
 
 ```json
 {
@@ -20,9 +41,18 @@ The gateway sends `POST /api/v1/notifications` with a service bearer token, `Con
 }
 ```
 
-Always create the inbox entry. Require an explicit array of unique external channels. An empty array means inbox only. When email is requested, require one address provided by a trusted caller authorized to use that address. Omit it otherwise. Validate a nonblank recipient, type, subject and body. Reject duplicate JSON keys, unknown fields, unsupported channels, header injection, invalid addresses and unbounded metadata.
+| Input | Validation |
+| --- | --- |
+| Body | One UTF-8 JSON object within `HTTP_MAX_BODY_BYTES` (default 64 KiB). Reject trailing data, unknown or incorrectly cased fields, duplicate keys at any depth and embedded NUL characters. |
+| `Idempotency-Key` | Exactly one nonblank value, up to 128 bytes. Use visible ASCII. Reject spaces, controls and commas, including combined duplicate headers. |
+| `recipient_id` | Required, nonblank, up to 128 characters. Preserve leading zeros and case. |
+| `type` | Required, nonblank, up to 100 characters. Allow caller-defined names such as `okr.assigned`. |
+| `subject`, `body` | Required nonblank plain text. Up to 200 and 8,000 characters respectively. Reject CR/LF in the subject. Allow multiline bodies. |
+| `channels` | Required array of distinct values from `push` and `email`. Reject missing, null or unknown channels. |
+| `email` | Require one bare mailbox of at most 254 bytes exactly when email is requested. Reject lists, display names and CR/LF. Otherwise omit the field. |
+| `metadata` | Optional object, default `{}`. Up to 16 string pairs. Nonblank keys up to 64 characters and values up to 512 characters. Treat metadata as recipient-visible. |
 
-Proposed starting limits are a 64 KiB total body, 200 characters for the subject, 8,000 for the body, 16 metadata pairs of bounded strings and a 128-byte key. Check provider-specific constraints before enabling each channel. No templates, recipient lookups, arbitrary sender fields or bulk requests in this version.
+Count characters in Unicode code points. Reject explicit nulls. Check provider-specific limits before enabling live delivery. Templates, arbitrary senders and bulk requests are outside this stage.
 
 A successful first request and a matching replay return HTTP 202 with the same receipt.
 
@@ -30,37 +60,101 @@ A successful first request and a matching replay return HTTP 202 with the same r
 {"notification_id":"6c173703-10bf-47ed-87f1-334ecbaf31bd"}
 ```
 
-## Files and transaction design
+## Implementation sequence
 
-1. `internal/transport/http/create.go` authenticates, bounds and decodes the request. Derive `source_service` from the verified principal. Never accept it from JSON.
-2. `internal/notification/domain/notification.go` validates channel rules. `internal/notification/application/accept.go` creates a canonical representation and a versioned SHA-256 fingerprint. Sort channels and metadata keys. Preserve meaningful string content and include the recipient, destination and all delivery-affecting fields. Exclude headers, token and trace IDs.
-3. `internal/postgres/accept.go` starts a transaction. Generate a notification ID and attempt to reserve the unique caller and key using conflict-safe insertion. On a conflict, read the committed receipt in a fresh statement under Read Committed isolation. Compare using its fingerprint version. If a concurrent transaction rolls back, retry the reservation within the deadline.
-4. For a new reservation, insert the notification, one delivery per external channel with stable provider keys, and one initial event covering those deliveries. Inbox-only requests create no external deliveries or event. Roll back the entire transaction on any failure.
-5. Commit before responding. For a matching replay return the stored ID without writing more records. For an uncertain commit, let the gateway resolve the result with the same key. The HTTP request path makes no RabbitMQ or provider calls.
+### 05A · Validate the request
+
+Add a strict decoder in `internal/transport/http/create.go`. Reuse the size guard, deadline and [service authorization](04-jwt-access.md). Read `source_service` only from `PrincipalFromContext` after the sender allowlist and `notifications:send` checks. Reject client-supplied identity fields. Detect duplicate keys before decoding into maps. Put channel and content rules in `internal/notification/domain/notification.go`.
+
+### 05B · Define acceptance and replay
+
+In `internal/notification/application/accept.go`, define a narrow repository operation that returns a committed receipt or a typed error. Keep HTTP and database driver types outside the use case.
+
+In `fingerprint.go`, hash a deterministic, versioned representation with SHA-256. Include recipient, type, subject, body, sorted channels, destination and sorted metadata. Treat omitted metadata and `{}` identically. Preserve meaningful string content. Exclude credentials, headers, generated IDs and timestamps. Store the version alongside the digest and use the stored version on replay. An unsupported version must fail safely without creating another notification.
+
+### 05C · Protect email destinations
+
+Keep schema version 5. Encrypt one address with AES-256-GCM when inserting a new email delivery. The random nonce, version and key ID travel with the ciphertext. Authenticate the header and notification ID. Compute the request fingerprint before encryption so key rotation and fresh nonces cannot affect replay. See [configuration and key rotation](../../../README.md#acceptance-configuration). Keep email addresses, raw keys and content out of logs, errors and broker messages.
+
+### 05D · Commit one notification
+
+Implement `internal/postgres/accept.go` with the existing [Pool.WithTx](../../../internal/postgres/transactions.go) Read Committed transaction. Bound pool acquisition, queries and commit under the request and database deadlines.
+
+1. Generate a candidate notification UUID. Reserve `(source_service, idempotency_key)` with `INSERT ... ON CONFLICT (source_service, idempotency_key) DO NOTHING RETURNING notification_id`.
+2. If another request won, read its receipt in a fresh statement. A matching fingerprint returns the stored ID without further writes. Changed content returns 409. If no committed receipt is visible, retry reservation within the deadline. Never retry an uncertain commit internally.
+3. For a new reservation, insert the inbox row in `notifications`. For inbox-only requests, proceed to commit.
+4. Insert **one initial outbox event before the deliveries** with `delivery_id` and `origin_attempt_no` null. The [immediate foreign key and scope trigger](../../../migrations/000004_relationships.up.sql) must find this event when each delivery is written.
+5. Insert one pending delivery per channel, each with its own UUID and stable provider key. Set both deliveries’ `current_event_id` to the shared event for a two-channel request.
+6. Roll back on failure. Return 202 only after successful commit or a confirmed matching receipt. If the commit outcome is unknown, the caller resolves it by replaying the same request. Never call RabbitMQ or a provider from the POST path.
+
+| Channels | Receipts | Inbox rows | Initial events | Deliveries |
+| --- | ---: | ---: | ---: | ---: |
+| `[]` | 1 | 1 | 0 | 0 |
+| `["push"]` | 1 | 1 | 1 | 1 |
+| `["email"]` | 1 | 1 | 1 | 1 |
+| `["push","email"]` | 1 | 1 | 1 | 2 |
+
+### 05E · Wire the API and readiness
+
+In `internal/bootstrap/application.go`, load runtime database settings, open one bounded pool, inject the repository and use case, then close the pool after HTTP shutdown. In `internal/transport/http/router.go`, replace the demo POST in both modes. Keep the greeting and demo inbox routes development-only.
+
+Update `handlers.go` and the readiness service. Require a writable, compatible database and capacity for new work. Report RabbitMQ health separately. An unavailable broker alone must allow 202 while backlog capacity remains. Keep liveness independent of dependencies.
+
+Set `NOTIFICATION_STORAGE_BYTES` below usable database capacity. Development defaults to 1 GiB. Cache schema allocation measurements for five seconds with a 90% threshold. Monitor disk headroom separately. At the threshold, reject new work with 503 and use a bounded read-only receipt lookup for replays where possible. Fail readiness while draining or unable to accept new writes. Defer per-caller rate limiting. See [Stage 12](12-operations.md).
 
 ## Failure contract
 
-| Event | API outcome | Gateway responsibility |
+Use `code` and the HTTP status for program logic. Show `message` to the caller and keep `request_id` for support. Envoy may reject authentication before Go sees the request.
+
+A missing header returns HTTP 400.
+
+```json
+{"code":"invalid_request","message":"The Idempotency-Key header is required.","request_id":"example-1"}
+```
+
+A valid JSON object with missing business fields returns HTTP 422. For example, sending only `{"channels":["email"]}` returns all five missing fields together.
+
+```json
+{
+  "code": "validation_failed",
+  "message": "Please correct the following fields.",
+  "request_id": "example-2",
+  "fields": {
+    "recipient_id": "Recipient ID is required.",
+    "type": "Type is required.",
+    "subject": "Subject is required.",
+    "body": "Body is required.",
+    "email": "Email is required when the email channel is selected."
+  }
+}
+```
+
+| Event | API outcome | Caller action |
 | --- | --- | --- |
-| Bad request, missing key or over limit | 400, 413, 415 or 422 with safe field errors | Correct the request |
+| Malformed JSON, duplicate or unknown fields, invalid key header | 400 `invalid_request` | Correct the request |
+| Body exceeds the configured limit | 413 `request_too_large` | Reduce payload size |
+| Missing or unsupported content type | 415 `unsupported_media_type` | Send JSON |
+| Invalid field values, missing required fields or channel mismatch | 422 `validation_failed` | Correct the indicated fields |
 | Invalid identity or permissions | 401 or 403 | Refresh credentials or fix access |
 | Same caller and key with changed content | 409 `idempotency_conflict` | Investigate key reuse |
 | Database unavailable, timeout or uncertain commit | 503 where possible, otherwise no usable receipt | Retain the request and retry with the same key |
 | Crash after commit or invalid 202 body | Gateway lacks a valid ID | Retry until the original ID is returned |
 | Broker unavailable after commit | 202 with ID | Close the gateway row. The notification publisher owns recovery. |
 
-## Scale and acceptance checks
+## 05F · Acceptance checks
 
-Keep transactions short and bound pool waits. Defer per-caller rate limits. Refuse new work before storage is exhausted. Preserve successful receipt lookups during overload where possible.
+See [observed results](../../../test.md). The fault tests inject database errors and lost acknowledgements. The sidecar suite also restarts the API between acceptance and replay.
 
-- [ ] Race 100 identical POSTs. All successful replies carry one ID. The example produces one receipt, one inbox entry, two deliveries and one initial event.
-- [ ] Reordering channels and metadata keys preserves the ID. Changing the recipient, email or body with the same key returns 409.
-- [ ] Inject a crash before commit, immediately after commit and during an ambiguous commit. Retry each case and verify one final notification.
-- [ ] Test inbox-only, single-channel, invalid recipients, malformed inputs, broker outage and independent callers using the same key.
-- [ ] The gateway marks its row acknowledged only after validating the notification ID and persisting it under its own lease.
+- [x] **HTTP and domain** — Test all four channel combinations, missing and null fields, duplicate JSON keys, invalid addresses, injection, malformed input, Unicode and byte limits at and above the boundary. Verify authorization and error redaction. Rejected requests leave no rows.
+- [x] **Replay** — Reorder channels and metadata, refresh the token and change the request ID. Expect the same UUID. Change each delivery-affecting field independently with an otherwise valid request and expect 409. Two authorized senders using the same key get independent receipts.
+- [x] **PostgreSQL** — Verify the row counts above, event references, distinct stable provider keys and chosen destination representation. Force failure after each insert and verify rollback. Test a competing reservation that rolls back.
+- [x] **Concurrency** — Race 100 identical two-channel POSTs against real PostgreSQL. Require at least one success, record every status and retry transient failures with the original key. All callers converge on one UUID and five rows. Race changed payloads under one key and verify the losing payload gets 409.
+- [x] **Recovery** — Simulate a crash before commit, loss of the response after commit and an ambiguous commit. Retry each case and verify one final notification. Simulate an invalid 202 body and retain the original key.
+- [x] **Operations** — Verify POST through Envoy in both modes, database outage, pool timeout, broker outage, backlog rejection, replay during overload and draining. Ensure no outbound delivery occurs in the handler.
+- [x] **Documentation** — Update the [walkthrough](../../request-walkthrough.md), [offline checks](../../verify-offline.md), [service README](../../../README.md) and demo expectations. Run the [unit, race and integration checks](../../testing.md) and record observed results in [test.md](../../../test.md).
 
-## Decisions for review
+### Gateway integration follow-up
 
-Confirm the request fields, limits, empty-channel behavior, error codes and the caller’s responsibility for recipient-to-email mapping. Agree how long the gateway may replay a request before receipts can expire.
+Use a simulated caller for Stage 05. When the gateway exists, verify it acknowledges its row only after validating the 202 UUID and persisting it under its own lease. Test lost replies and lease loss before [release](13-release.md). Confirm the maximum replay age with the gateway owner before enabling cleanup. Retain receipts beyond that age with a safety margin and until dependent inbox data has expired, following [Stage 02](02-postgresql.md).
 
 **Next stage** [06 · RabbitMQ publisher](06-publisher.md)

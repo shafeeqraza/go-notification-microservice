@@ -2,6 +2,10 @@
 
 Run `go test -count=1 -v -tags=integration ./tests/integration/postgres/...` from the project root with Docker running. The suite builds the migration command and starts a disposable PostgreSQL 17 container on a random loopback port. It generates its own credentials and removes the container after the run.
 
+## Stage 05 notification acceptance
+
+`TestStage05` starts another disposable PostgreSQL cluster. It exercises the real handler and runtime role with 100 concurrent posts, conflicting payloads, all channel combinations, decryption, separate senders, forced rollback after each write, a blocked reservation, simulated commit acknowledgement loss and replay while over budget. The HTTP test supplies a verified principal. The separate sidecar harness tests the real TLS and JWT exchange.
+
 ## [migrations_test.go](migrations_test.go) · TestStage02
 
 | Case | Action | Expected result |

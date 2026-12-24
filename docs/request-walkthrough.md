@@ -1,3 +1,34 @@
+# Stage 05 · Follow a durable POST
+
+Start with the [local setup](../README.md#run-locally). Use the same JWT and idempotency key for a replay. A refreshed token for the same service also works.
+
+```http
+POST /api/v1/notifications HTTP/1.1
+Host: 127.0.0.1:8001
+Authorization: Bearer <service-token>
+Content-Type: application/json
+Idempotency-Key: walkthrough-001
+X-Request-ID: first-attempt
+
+{"recipient_id":"user-123","type":"okr.assigned","subject":"New objective","body":"Review your quarterly objective","channels":["push","email"],"email":"recipient@example.org"}
+```
+
+## Breakpoints
+
+1. [Startup](../internal/bootstrap/application.go) loads the mailbox key ring and creates a bounded PostgreSQL pool. The listener can serve liveness before PostgreSQL comes online. The [Envoy routes](../deploy/routes.json) enable the protected POST in both modes with sidecar 1.1.0.
+2. [Routing](../internal/transport/http/router.go) applies resource limits, [principal verification](../internal/transport/http/auth.go) and a deadline. Only an allowed service with `notifications:send` can enter the handler. The [handler](../internal/transport/http/create.go) checks the media type and key header. The [decoder](../internal/transport/http/create_json.go) checks the JSON shape. See the [error examples](implementation/stages/05-acceptance.md#failure-contract).
+3. [Accept](../internal/notification/application/accept.go) validates the [business rules](../internal/notification/domain/notification.go) and computes the v1 fingerprint. Inspect the sender and channel count. Keep the token, body, destination and raw key out of logs.
+4. [ReserveOrLoad](../internal/postgres/accept.go) checks storage capacity. With space available it opens a Read Committed transaction. A new key reserves the UUID, inserts the inbox row and one event, then inserts two deliveries referencing that event. The [key ring](../internal/mailbox/keys.go) seals the email destination with the parent UUID.
+5. [WithTx](../internal/postgres/transactions.go) commits before the API returns HTTP 202 and `{"notification_id":"<uuid>"}`. No broker or provider call occurs. For inbox-only acceptance use a new key, omit `email` and send `"channels":[]`. Only the receipt and inbox row are written.
+
+Repeat the request with `X-Request-ID: second-attempt`. The stored receipt supplies the original UUID. Change the body using the same key to see 409. If PostgreSQL becomes unavailable, retry a 503 with the original payload and key. See [offline checks](verify-offline.md) for a PowerShell exercise.
+
+---
+
+# Historical Stage 04 walkthrough
+
+The following annotated trace preserves the earlier static demo for comparison. Its sample payload, image version, line numbers, readiness and hardcoded response describe Stage 04. Use the Stage 05 steps above for the current checkout.
+
 Let's walk through this as if we're sitting together, debugging the application in VS Code, following a single request from Postman until we receive the response.
 
 I'll use **our actual source code**, with clickable file links, and explain what happens behind the scenes whenever a library or framework takes over.

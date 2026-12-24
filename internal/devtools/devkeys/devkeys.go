@@ -121,5 +121,17 @@ func Generate(dir string, names []string) error {
 			}
 		}
 	}
-	return nil
+	return Mailbox(dir)
+}
+
+// Mailbox adds a standalone development key without rotating TLS or JWT keys.
+func Mailbox(dir string) error {
+	raw := make([]byte, 32)
+	rand.Read(raw)
+	file, err := os.OpenFile(filepath.Join(dir, "mailbox.json"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	err = json.NewEncoder(file).Encode(map[string]any{"active": "dev-1", "keys": map[string][]byte{"dev-1": raw}})
+	return errors.Join(err, file.Close())
 }

@@ -2,6 +2,10 @@
 
 Run `go test -count=1 -v ./internal/transport/http/tests` from the project root. Requests run in memory with synthetic TLS state and identity headers. The separate Envoy integration suite verifies signatures, certificates and cross-service isolation.
 
+## [create_test.go](create_test.go)
+
+`TestCreateErrorResponse` checks the exact status, code, message, request ID and optional field errors. It covers missing or repeated headers, JSON syntax and type errors, unknown names, duplicate keys, request size limits, conflict, content type, multiple field errors and redaction of storage failures. Invalid inputs must never reach storage.
+
 ## [router_test.go](router_test.go)
 
 ### TestRoutes
@@ -12,12 +16,12 @@ Send each request without credentials. The response must echo `X-Request-ID: gat
 | --- | --- | --- |
 | `GET /` | 200 with `{"message":"Hello, world!"}` | 404 |
 | `GET /health/live` | 200 with `Alive` | 200 with `Alive` |
-| `GET /health/ready` | 200 with both dependencies `down` when unconfigured | 503 with both `down` |
+| `GET /health/ready` | 503 when PostgreSQL is unavailable | 503 with both `down` |
 | `GET /missing` | 404 | 404 |
 | `POST /health/live` | 405 | 405 |
-| `PUT /api/v1/notifications` | 405 | 404 |
-| `POST /api/v1/notifications` | 401 | 404 |
-| `GET /api/v1/notifications` | 401 | 404 |
+| `PUT /api/v1/notifications` | 405 | 405 |
+| `POST /api/v1/notifications` | 401 | 401 |
+| `GET /api/v1/notifications` | 401 | 405 |
 | `GET /api/v1/notifications/unread-count` | 401 | 404 |
 | `PATCH /api/v1/notifications/1/read` | 401 | 404 |
 | `PATCH /api/v1/notifications/read-all` | 401 | 404 |
@@ -26,9 +30,9 @@ After draining begins, a separate readiness request must return 503 in both envi
 
 ### TestReadiness
 
-Run each case in development and production. The endpoint must return `Cache-Control: no-store`. Development returns 200 with `status=ready`. Production returns 503 with `status=not_ready` until durable acceptance exists.
+Run each case in development and production. The endpoint must return `Cache-Control: no-store`. Both modes return 200 when PostgreSQL can accept work and 503 otherwise.
 
-| PostgreSQL ping | RabbitMQ connection | Expected `postgresql` | Expected `rabbitmq` |
+| Database readiness | RabbitMQ connection | Expected `postgresql` | Expected `rabbitmq` |
 | --- | --- | --- | --- |
 | Succeeds | Succeeds | up | up |
 | Succeeds | Fails | up | down |
@@ -43,7 +47,7 @@ Hold both probes open until their context is canceled. Both must start concurren
 
 ### TestNotificationAccess
 
-The following cases run in development. Every 401 response must include `WWW-Authenticate: Bearer`. Every successful response uses `text/plain; charset=utf-8`.
+The following cases run in development. Every 401 response must include `WWW-Authenticate: Bearer`. Successful demo inbox responses use `text/plain; charset=utf-8`.
 
 | Case | Request or token condition | Expected result |
 | --- | --- | --- |
@@ -53,29 +57,29 @@ The following cases run in development. Every 401 response must include `WWW-Aut
 | insufficient permission | Missing scope or sender outside the allowlist | 403 |
 | service cannot read | Use a service token to read the inbox. | 403 |
 | user cannot send | Use a user token to create a notification. | 403 |
-| create | Service posts to the notification collection. | 202 with `Demo: notification accepted` and no receipt ID |
+| missing content type | Authorized service sends a POST with no media type. | 415 |
 | list | User reads the inbox. | 200 with `Demo: notification inbox` |
 | count | User requests `unread-count`. | 200 with `0` |
 | read | User sends PATCH to `123/read`. | 200 with `Demo: notification marked as read` |
 | read all | User sends PATCH to `read-all`. | 200 with `Demo: all notifications marked as read` |
 
-The create, read and read-all cases also check request bodies. The nonempty payloads have no known content length.
+[TestCreate](create_test.go) checks strict decoding, service identity, validation, draining, storage failure and receipt handling. POST cases below assume JSON and a valid idempotency key. The nonempty payloads have no known content length.
 
 | Body | POST | Both PATCH routes |
 | --- | --- | --- |
-| Empty | 202 | 200 |
+| Empty | 400 | 200 |
 | Caller override using source_service or caller_id | 400 | 400 |
-| One object, `{}` | 202 | 200 |
+| One object, `{}` | 422 | 200 |
 | Incomplete object, `{` | 400 | 400 |
 | Two values, `{} {}` | 400 | 400 |
-| 65,534 spaces followed by `{}` for exactly 65,536 bytes | 202 | 200 |
+| 65,534 spaces followed by `{}` for exactly 65,536 bytes | 422 | 200 |
 | 65,537 bytes | 413 | 413 |
 
 ### TestSaturatedDemo
 
 1. Configure one notification slot and pause the first authorized POST while it reads the request body.
 2. A second POST must return 503 while `GET /health/live` still returns 200.
-3. Release the first POST. It and a subsequent POST must both return 202.
+3. Release the first POST. Both empty requests must now reach validation and return 400.
 
 ## [middleware_test.go](middleware_test.go)
 

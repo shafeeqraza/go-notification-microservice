@@ -15,7 +15,7 @@ func text(status int, body string) http.HandlerFunc {
 	}
 }
 
-func (router *Router) readiness(development bool, checks health.Checks) http.HandlerFunc {
+func (router *Router) readiness(checks health.Checks) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "application/json")
@@ -26,9 +26,8 @@ func (router *Router) readiness(development bool, checks health.Checks) http.Han
 		}
 
 		pgUp, mqUp := checks.Probe(r.Context())
-		// The demo serves static responses. Production cannot accept durable work yet.
 		status, code := "ready", http.StatusOK
-		if !development || router.draining.Load() {
+		if !pgUp || router.draining.Load() {
 			status, code = "not_ready", http.StatusServiceUnavailable
 		}
 		w.WriteHeader(code)

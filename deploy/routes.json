@@ -3,7 +3,7 @@
   {"method":"GET","path":"/health/live","public":true},
   {"method":"GET","path":"/health/ready","public":true},
   {"method":"GET","path":"/api/v1/notifications"},
-  {"method":"POST","path":"/api/v1/notifications"},
+  {"method":"POST","path":"/api/v1/notifications","production":true},
   {"method":"GET","path":"/api/v1/notifications/unread-count"},
   {"method":"PATCH","path":"/api/v1/notifications/{id}/read"},
   {"method":"PATCH","path":"/api/v1/notifications/read-all"}

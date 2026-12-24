@@ -1,6 +1,6 @@
 # Notification service implementation plan
 
-Start with [Stage 01](stages/01-project-structure.md). Each guide covers one reviewable change. The [local demo](../../README.md) runs the Go API behind the shared Envoy image. Stage 02 has a tested PostgreSQL schema and migration command. Stage 04 verifies callers and enforces permissions on static responses. Stage 05 adds durable writes.
+Start with [Stage 01](stages/01-project-structure.md). Each guide covers one reviewable change. The [local demo](../../README.md) runs the Go API behind the shared Envoy image. Stage 02 has a tested PostgreSQL schema and migration command. Stage 04 verifies callers and enforces permissions. Stage 05 persists notifications and returns replayable receipts.
 
 ## Roadmap
 
