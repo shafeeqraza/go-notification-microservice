@@ -2,6 +2,7 @@ package config_test
 
 import (
 	"net/url"
+	"notification-service/internal/testkit"
 	"os"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 )
 
 func TestHTTPConfiguration(t *testing.T) {
+	testkit.Clean()
 	t.Chdir(t.TempDir())
 	for _, k := range []string{"APP_ENV", "HTTP_ADDR", "NOTIFICATION_ALLOWED_SENDERS", "HTTP_REQUEST_TIMEOUT"} {
 		t.Setenv(k, "")
@@ -44,6 +46,8 @@ func TestHTTPConfiguration(t *testing.T) {
 }
 
 func TestClientPorts(t *testing.T) {
+	testkit.Clean()
+	t.Chdir(t.TempDir())
 	for _, key := range []string{"DATABASE_URL", "MIGRATION_DATABASE_URL", "RABBITMQ_URL", "POSTGRES_PORT", "RABBITMQ_PORT", "RABBITMQ_MANAGEMENT_PORT"} {
 		t.Setenv(key, "")
 	}
@@ -84,6 +88,7 @@ func TestClientPorts(t *testing.T) {
 }
 
 func TestReadinessConfig(t *testing.T) {
+	testkit.Clean()
 	t.Chdir(t.TempDir())
 	t.Setenv("APP_ENV", "production")
 	for _, key := range []string{"DATABASE_URL", "DB_PASSWORD", "RABBITMQ_URL", "RABBITMQ_PASSWORD"} {

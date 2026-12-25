@@ -2,7 +2,7 @@
 
 [All stages](../README.md) · [Previous](06-publisher.md) · [Next](08-inbox.md)
 
-**Goal** — Process one queued job at a time initially, persist each channel outcome and acknowledge only recoverable work. Stage 06 supplies the envelope. Use deterministic fake providers until stages 09 and 10.
+**Goal** — Process one queued job per worker at a time, persist each channel outcome and acknowledge only recoverable work. Stage 06 supplies the envelope. Use deterministic fake providers until stages 09 and 10.
 
 ## Files and boundaries
 
@@ -18,7 +18,7 @@ The delivery use case accepts a job identity and calls a channel sender. A sende
 
 ## Processing sequence
 
-1. Start one consumer with prefetch 1 and automatic ACK disabled. Validate version, IDs and relationships against the stored event. Jobs with invalid content require durable quarantine.
+1. Start four consumers with prefetch 1 and automatic ACK disabled. Validate version, IDs and relationships against the stored event. Jobs with invalid content require durable quarantine.
 2. Load the initial channels or one scoped delivery. Skip terminal records. Require the job ID to match the delivery’s `current_event_id` before claiming a due attempt. A superseded event cannot trigger the new attempt.
 3. Atomically move an eligible delivery from `pending` or `retry_wait` to `in_progress`. Assign a lease token and expiry, increment the attempt number, and insert an attempt record. Commit before calling a provider.
 4. Send outside the transaction with a deadline shorter than the lease. Include the original provider key. Set the lease long enough for the call and result commit. A lost lease blocks stale result writes, but cannot undo a provider call.
@@ -41,15 +41,15 @@ Follow [RabbitMQ consumer acknowledgement rules](https://www.rabbitmq.com/docs/c
 
 ## Scaling and acceptance checks
 
-Start with one in-process worker. Add competing consumers to the same queue during a rolling deployment or grow a bounded pool. Drain workers when reducing concurrency. Cap total in-flight jobs across replicas against provider quotas and database capacity. Avoid assuming FIFO completion.
+Start with four in-process workers. Add competing consumers to the same queue during a rolling deployment or grow a bounded pool. Drain workers when reducing concurrency. Cap total in-flight jobs across replicas against provider quotas and database capacity. Avoid assuming FIFO completion.
 
-- [ ] A push success followed by an email timeout creates one email retry. Redelivery does not submit push again.
+- [x] A push success followed by an email timeout creates one email retry. Redelivery does not submit push again.
 - [ ] Crash after claim, after provider acceptance, between channels, and after result commit before ACK. Check attempt history and recovery in each case.
 - [ ] Two consumers racing one job produce a single live lease. A stale owner cannot overwrite a later result.
 - [ ] Test malformed payloads, unavailable storage, lost ACKs and broker reconnection. No job disappears without a durable outcome or recovery obligation.
 
-## Decisions for review
+## Agreed behavior
 
-Confirm provider timeouts and lease margins. Decide whether to increase concurrency through process configuration and rolling replicas initially or add live pool resizing later. Keep provider traffic disabled until retry and recovery tests pass.
+Change worker count at startup or scale replicas. Use development fakes only. Push has a 10-second deadline and email has 30 seconds under a 60-second lease. Retry uncertain email submissions despite possible duplicates. Allow six attempts with 5, 10, 20, 40 and 60 second delays, up to 20% jitter capped at 60 seconds, and respect longer provider minimums. See [configuration](../../../README.md#publishing-and-delivery).
 
 **Next stage** [08 · Persistent inbox and read state](08-inbox.md)

@@ -2,10 +2,13 @@ package config_test
 
 import (
 	"notification-service/internal/config"
+	"notification-service/internal/testkit"
 	"testing"
 )
 
 func TestAcceptanceConfig(t *testing.T) {
+	testkit.Clean()
+	t.Chdir(t.TempDir())
 	t.Setenv("DATABASE_URL", "postgres://localhost/test")
 	t.Setenv("NOTIFICATION_STORAGE_BYTES", "")
 	if _, err := config.LoadAcceptance(false); err == nil {

@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"notification-service/internal/testkit"
 	"testing"
 	"time"
 
@@ -8,6 +9,8 @@ import (
 )
 
 func TestDatabase(t *testing.T) {
+	testkit.Clean()
+	t.Chdir(t.TempDir())
 	t.Setenv("DB_PASSWORD", "")
 	t.Setenv("MIGRATION_PASSWORD", "")
 	t.Setenv("DATABASE_URL", "postgres://runtime/db")

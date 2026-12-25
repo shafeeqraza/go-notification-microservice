@@ -1,6 +1,6 @@
 # Notification service implementation plan
 
-Start with [Stage 01](stages/01-project-structure.md). Each guide covers one reviewable change. The [local demo](../../README.md) runs the Go API behind the shared Envoy image. Stage 02 has a tested PostgreSQL schema and migration command. Stage 04 verifies callers and enforces permissions. Stage 05 persists notifications and returns replayable receipts.
+Start with [Stage 01](stages/01-project-structure.md). Each guide covers one reviewable change. The [local demo](../../README.md) runs the Go API behind the shared Envoy image. Stage 02 has a tested PostgreSQL schema and migration command. Stage 04 verifies callers and enforces permissions. Stage 05 persists notifications and returns replayable receipts. Stages 06 and 07 publish durable jobs and run development workers with simulated providers.
 
 ## Roadmap
 
@@ -14,6 +14,8 @@ Start with [Stage 01](stages/01-project-structure.md). Each guide covers one rev
 | [05 · Notification creation and transactional outbox](stages/05-acceptance.md) | Make a retried POST return one durable receipt. |
 | [06 · RabbitMQ publisher](stages/06-publisher.md) | Transfer committed work to one queue and verify routing. |
 | [07 · Delivery worker and acknowledgements](stages/07-worker.md) | Recover interrupted work and skip completed channels. |
+| [07A · Resilience, load and failover](stages/07a-resilience.md) | Verify test isolation, crash recovery, broker outages and competing replicas. |
+| [07B · Publisher throughput](stages/13-release.md#todo-before-release--stage-07b-publisher-throughput) | TODO before release. Deferred while Stage 08 proceeds. |
 | [08 · Persistent inbox and read state](stages/08-inbox.md) | Provide an owner-scoped, paginated inbox. |
 | [09 · OneSignal push notifications](stages/09-push.md) | Target one recipient and reuse the provider key. |
 | [10 · SMTP email](stages/10-email.md) | Submit one message and handle an uncertain reply. |
@@ -37,7 +39,7 @@ A trusted service wants to notify user `u-42` by push and email. The service sup
 1. The gateway saves the original caller, request and idempotency key in its own PostgreSQL outbox. Its publisher calls the notification sidecar over REST with an access token for that caller and audience.
 2. Envoy verifies the JWT. The Go API authenticates Envoy over mutual TLS, authorizes the caller and commits a receipt, inbox entry, two delivery records and one initial outbox event together. A matching replay returns the original ID.
 3. The Go publisher polls committed events, publishes a reference to **one durable RabbitMQ queue** and records the broker confirmation.
-4. **One worker** initially processes both channel records independently. If push succeeds and SMTP needs another attempt, only email gets a new scheduled job. The worker acknowledges the original job after saving both decisions.
+4. **One of four workers** processes the channel records independently. If push succeeds and SMTP needs another attempt, only email gets a new scheduled job. The worker acknowledges the original job after saving both decisions.
 5. Users retrieve their own inbox through the gateway. Read status is independent of provider acceptance. OneSignal handles device push. The initial scope has no SSE manager.
 
 See the [interactive failure scenarios](../../notification-flow.html) and [Eraser diagram source](../../notification-service-eraser.txt). Open the HTML locally to play the animation.

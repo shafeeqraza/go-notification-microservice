@@ -1,6 +1,7 @@
 package migrate_test
 
 import (
+	"notification-service/internal/testkit"
 	"strings"
 	"testing"
 
@@ -8,6 +9,8 @@ import (
 )
 
 func TestArguments(t *testing.T) {
+	testkit.Clean()
+	t.Chdir(t.TempDir())
 	for cmd, n := range map[string]int{"up": 0, "version": 0, "down": 1, "down 2": 2} {
 		if got, err := migrate.Parse(strings.Fields(cmd)); err != nil || got != n {
 			t.Fatalf("%s: %v %v", cmd, got, err)
@@ -21,6 +24,8 @@ func TestArguments(t *testing.T) {
 }
 
 func TestCredentialErrors(t *testing.T) {
+	testkit.Clean()
+	t.Chdir(t.TempDir())
 	t.Setenv("MIGRATION_DATABASE_URL", "postgres://admin:secret@bad%url")
 	if err := migrate.Run([]string{"up"}); err == nil || strings.Contains(err.Error(), "secret") {
 		t.Fatal("expected sanitized error")

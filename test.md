@@ -1,5 +1,41 @@
 # Notification Service test results
 
+## Test isolation and Stage 07A · 2026-12-25
+
+PASS. Linux unit race checks in a disposable Go Alpine container with read-only source mounts. These checks exclude the Docker integration suites.
+
+### Isolation and resilience
+
+- PASS. Unit and architecture tests, vet with both test tags, and the disposable PostgreSQL/RabbitMQ integration suite (283.457 s). The decoy received no connections. An unrelated fixture and an incorrect port were rejected. The sibling sidecar harness passed the two-consumer Compose suite with its own credentials and database.
+- PASS. All 16 checkpoint cases passed across the initial run and a focused rerun. The first quarantine run used a stale host port after broker restart. The harness now resolves current ports by verified container ID. The rerun covered mid-batch restart, quarantine and both database interruption cases.
+- PASS. Capacity checks forced queue rejection and storage refusal. Twelve concurrent same-key requests across three replicas produced one receipt. The service recovered after losing one and then two replicas, and completed a rolling restart. Three RabbitMQ nodes survived follower and leader loss and resumed after losing and restoring quorum.
+- PASS on rerun. A concurrent run with a shortened database deadline saw a 503 during the broker outage. With the normal 5 s database timeout, the 60 s outage recovered 233 cumulative receipts in 45.51 s. The second 5 s outage recovered 256 cumulative receipts in 22.96 s. No HTTP retry was logged on this rerun. These fault tests use shorter leases and a faster publisher poll than the load tests.
+
+### k6 results
+
+Windows Docker Desktop, Linux containers, 16 CPUs and about 7.2 GiB Docker memory. One instrumented service, four fake workers, normal publisher settings and real Envoy. Some runs overlapped other test suites. Timings include contention and test instrumentation. The delivery percentile query includes the warmup delivery.
+
+| Target and duration | Accepted / replays | HTTP 503 on first request | Dropped iterations | HTTP p50 / p95 / p99 (ms) | Delivery p50 / p95 / p99 (s) | Drain (s) |
+|---|---:|---:|---:|---|---|---:|
+| 5/s for 30 s | 150 / 3 | 0 | 0 | 125 / 1414 / 1794 | 10.95 / 12.53 / 13.16 | 9.98 |
+| 10/s for 120 s | 1200 / 24 | 0 | 0 | 30 / 1166 / 1997 | 32.94 / 66.56 / 68.51 | 68.52 |
+| 50/s for 8 s | 400 / 8 | 0 | 0 | 14 / 35 / 48 | 22.71 / 52.81 / 53.93 | 50.85 |
+| 200/s for 5 s, first measured burst | 621 / 15 | 331 | 49 | 200 / 950 / 1073 | 48.93 / 105.67 / 108.45 | 103.38 |
+| 200/s for 5 s, final burst | 907 / 19 | 60 | 34 | 19 / 1124 / 1355 | 56.25 / 107.03 / 111.02 | 107.86 |
+
+The final burst passed reconciliation. There were no ID mismatches, unexpected responses, unfinished attempts, quarantined events or messages left in either queue. The 503s and dropped iterations show that the offered load exceeded capacity. Peak sampled API memory was 15.5 MiB and peak sampled API CPU was 81.09%. A separate 10 s smoke check passed with queue depth and database connection sampling enabled.
+
+The first measured 200/s burst failed one HTTP check. The summary lacked the exact cause. Committed receipts, notifications, final deliveries and fake calls reconciled. A second burst accepted 826 first requests and logged two replay overloads. API logs showed only 202 and 503 for POSTs. One replay was still unavailable after a 250 ms retry. That run timed out during drain across an extended host timing interruption. The final harness counts replay overload, ID mismatches, server and transport failures separately and uses 5 s and 10 s retry delays for duplicate checks. Initial 503 responses remain counted without retry.
+
+At 10/s, 402 events remained unresolved in the last sample at 118 s. The publisher had marked 639 events published. The sampled API peak was about 13 MiB. Stable sustained capacity has not been established. The short bursts are not full-duration capacity tests. Full normal, high, ramp and soak workloads remain for a dedicated host. See [Stage 07A](docs/implementation/stages/07a-resilience.md) and the [load guide](tests/load/tests.md).
+
+## Stages 06 and 07 · 2026-12-24
+
+- PASS. Go unit and architecture tests, vet with integration tags and Docker Compose configuration validation. Linux race checks passed in Go 1.27.4 Alpine before the final worker readiness check and batch tests. Native Windows race testing requires CGO.
+- PASS. The complete integration suite ran in 133.942 seconds with isolated PostgreSQL 17 and RabbitMQ 4. [TestPublisherWorkers](tests/integration/postgres/jobs_test.go) exercised HTTP acceptance, publisher reconnect, four consumers, email uncertainty and exhaustion with a two-attempt test limit, push deduplication, quarantine, expired ownership, dead-letter routing, message contents and a removed queue.
+- PASS. [Batch tests](internal/worker/publisher_test.go) cover cancellation, confirm timeout and storage failure. [Confirm tests](internal/rabbitmq/jobs_test.go) cover a buffered return with positive confirmation, negative confirmation and sequence mismatch.
+- Remaining staging checks include capacity and memory under sustained outage, forced process termination at each send boundary and replica failover. Real provider traffic stays disabled.
+
 ## Stage 05 validation responses · 2026-12-24
 
 - PASS. [TestCreateErrorResponse](internal/transport/http/tests/create_test.go) verifies 20 cases with exact status, content type, code, message, request ID and optional field map. The configured size limit appears for streamed and known-length requests. Unsafe field names and internal errors remain redacted.

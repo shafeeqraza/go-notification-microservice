@@ -2,9 +2,21 @@
 
 See the [13-stage implementation plan](docs/implementation/README.md) for the proposed design, feature breakdown and review checklists.
 
-The Linux containers run the Go API behind the [reusable Envoy sidecar](docs/implementation/stages/04a-envoy-sidecar.md). Envoy verifies access tokens. The API accepts the assigned Envoy client certificate over mutual TLS and authorizes each request. **POST now commits a receipt and inbox item to PostgreSQL.** External channels also create pending delivery rows and a shared outbox event. Publishing and provider calls start in later stages. The development inbox endpoints still return sample data.
+The Linux containers run the Go API behind the [reusable Envoy sidecar](docs/implementation/stages/04a-envoy-sidecar.md). Envoy verifies access tokens. The API accepts the assigned Envoy client certificate over mutual TLS and authorizes each request. **POST now commits a receipt and inbox item to PostgreSQL.** External channels also create pending delivery rows and a shared outbox event. A background publisher sends event IDs to RabbitMQ. Development workers simulate push and email. The development inbox endpoints still return sample data.
 
 Follow [one POST from port 8001 to the Go handler and back](docs/request-walkthrough.md) to see which files run at startup, which functions run on each request and where to set breakpoints.
+
+## Publishing and delivery
+
+Start RabbitMQ alongside PostgreSQL with `docker compose up -d --wait postgres rabbitmq`. Set a broker URL or credentials even if the broker will start later. The HTTP API can continue accepting work while PostgreSQL has capacity during a broker outage.
+
+**Use isolated development databases and brokers.** With `APP_ENV=development`, four workers consume queued work by default and record simulated acceptance without contacting recipients. This includes existing pending work. Set `FAKE_PROVIDERS=false` to leave messages queued. Production rejects fake providers and runs only the publisher until real adapters are available.
+
+See [.env.example](.env.example) for settings. Restart to change worker count. Each worker owns one connection and channel with prefetch 1. The default 60s delivery lease covers a 10s push or 30s email call plus persistence. Six attempts include the original send. Uncertain email sends retry automatically and can produce duplicates.
+
+The publisher declares durable quorum queues `notification.delivery.v1` and `notification.delivery.v1.dlq`. Compose uses one broker. Native production requests three replicas and requires a suitably sized cluster. Coordinate queue argument changes with the broker operator before restarting, since incompatible declarations fail. Inspect broker logs on repeated reconnects. At roughly 100,000 queued jobs RabbitMQ rejects new publications and PostgreSQL retains the work. Check stale publication warnings, exhausted or held deliveries, quarantine and the dead-letter queue. Automatic dead-letter replay is deferred to Stage 11.
+
+See [test isolation](docs/testing.md) and [Stage 07A](docs/implementation/stages/07a-resilience.md) for disposable test environments. The local development commands below use your configured data.
 
 ## Run locally
 
@@ -123,7 +135,7 @@ For native tests, use Go 1.27.4. Most components keep their tests in a local `te
 | [Migration command](cmd/migrate/tests/tests.md) | Arguments, rollback counts and credential errors |
 | [PostgreSQL integration](tests/integration/postgres/tests.md) | Schema migrations, permissions, constraints, concurrent transactions, query plans and restore |
 
-The integration suite requires Docker and starts its own ephemeral `postgres:17-alpine` container on a random loopback port. It ignores local database URLs. It exercises the migration executable, permissions, concurrent reservations, 100,000-row fixtures and a schema dump restored to a second database. Use verbose output to inspect the query plans.
+The integration suite requires Docker and starts disposable PostgreSQL 17 and RabbitMQ 4 containers on a random loopback port. It ignores local database URLs. It exercises the migration executable, permissions, concurrent reservations, 100,000-row fixtures and a schema dump restored to a second database. Use verbose output to inspect the query plans.
 
 ```powershell
 go mod verify

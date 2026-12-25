@@ -3,12 +3,12 @@
 package postgres_test
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
 	"net/url"
+	"notification-service/internal/testkit"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,52 +21,38 @@ import (
 )
 
 type cluster struct {
+	lab                                  *testkit.Lab
 	id, addr, admin, owner, runtime, bin string
 }
 
-func command(t *testing.T, stdin []byte, env []string, name string, args ...string) []byte {
-	t.Helper()
-	cmd := exec.CommandContext(t.Context(), name, args...)
-	cmd.Env = append(os.Environ(), env...)
-	cmd.Stdin = bytes.NewReader(stdin)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("%s: %v %s", name, err, stderr.String())
-	}
-	return out
-}
+func TestMain(m *testing.M) { testkit.Clean(); os.Exit(m.Run()) }
 
-// Always provision an isolated cluster. Never consume a developer's database URL.
 func start(t *testing.T) *cluster {
 	t.Helper()
-	c := &cluster{admin: rand.Text(), owner: rand.Text(), runtime: rand.Text(), bin: filepath.Join(t.TempDir(), "migrate.exe")}
-	command(t, nil, nil, "go", "build", "-buildvcs=false", "-o", c.bin, "../../../cmd/migrate")
-	out := command(t, nil, []string{"POSTGRES_PASSWORD=" + c.admin}, "docker", "run", "--rm", "-d", "-e", "POSTGRES_PASSWORD", "-p", "127.0.0.1::5432", "postgres:17-alpine")
-	c.id = strings.TrimSpace(string(out))
-	t.Cleanup(func() {
-		if err := exec.Command("docker", "rm", "-f", c.id).Run(); err != nil {
-			t.Errorf("cleanup %s: %v", c.id, err)
-		}
-	})
-	c.addr = strings.TrimSpace(string(command(t, nil, nil, "docker", "port", c.id, "5432/tcp")))
-	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	c := &cluster{lab: testkit.New(t), admin: rand.Text(), owner: rand.Text(), runtime: rand.Text(), bin: filepath.Join(t.TempDir(), "migrate.exe")}
+	testkit.Run(t, nil, nil, "go", "build", "-buildvcs=false", "-o", c.bin, "../../../cmd/migrate")
+	c.id = c.lab.Start(t, []string{"POSTGRES_PASSWORD=" + c.admin}, "--network-alias", "postgres", "-e", "POSTGRES_PASSWORD", "-p", "127.0.0.1::5432", "postgres:17-alpine", "-c", "cluster_name="+c.lab.RunID)
+	c.addr = c.lab.Port(t, c.id, "5432")
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
-	for {
-		conn, err := pgx.Connect(ctx, c.url("postgres", "postgres"))
-		if err == nil {
-			conn.Close(ctx)
-			break
+	for ctx.Err() == nil {
+		if c.lab.VerifyDB(ctx, c.id, c.addr) == nil {
+			conn, err := pgx.Connect(ctx, c.url("postgres", "postgres"))
+			if err == nil {
+				var marker string
+				err = conn.QueryRow(ctx, "show cluster_name").Scan(&marker)
+				conn.Close(ctx)
+				if err != nil || marker != c.lab.RunID {
+					t.Fatal("wrong test cluster")
+				}
+				return c
+			}
 		}
-		if ctx.Err() != nil {
-			t.Fatal("test postgres startup failed", err)
-		}
-		time.Sleep(200 * time.Millisecond)
+		time.Sleep(500 * time.Millisecond)
 	}
-	return c
+	t.Fatal("isolated database unavailable")
+	return nil
 }
-
 func (c *cluster) url(role, db string) string {
 	secret := map[string]string{"postgres": c.admin, "notification_migrator": c.owner, "notification_runtime": c.runtime}[role]
 	return "postgres://" + url.UserPassword(role, secret).String() + "@" + c.addr + "/" + db + "?sslmode=disable"
@@ -84,16 +70,29 @@ func (c *cluster) connect(t *testing.T, role, db string) *pgx.Conn {
 
 func (c *cluster) bootstrap(t *testing.T, db string) {
 	t.Helper()
+	if err := c.lab.VerifyDB(t.Context(), c.id, c.addr); err != nil {
+		t.Fatal(err)
+	}
 	script, err := os.ReadFile("../../../migrations/bootstrap/roles.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
-	command(t, script, []string{"MIGRATION_PASSWORD=" + c.owner, "DB_PASSWORD=" + c.runtime}, "docker", "exec", "-i", "-e", "MIGRATION_PASSWORD", "-e", "DB_PASSWORD", c.id, "psql", "-X", "-U", "postgres", "-d", db)
+	testkit.Run(t, script, []string{"MIGRATION_PASSWORD=" + c.owner, "DB_PASSWORD=" + c.runtime}, "docker", "exec", "-i", "-e", "MIGRATION_PASSWORD", "-e", "DB_PASSWORD", c.id, "psql", "-X", "-U", "postgres", "-d", db)
 }
 
 func (c *cluster) cli(ctx context.Context, db string, args ...string) (string, error) {
+	if err := c.lab.VerifyDB(ctx, c.id, c.addr); err != nil {
+		return "", err
+	}
 	cmd := exec.CommandContext(ctx, c.bin, args...)
-	cmd.Env = append(os.Environ(), "MIGRATION_DATABASE_URL="+c.url("notification_migrator", db))
+	// Never load a dotenv file from the checkout or the executable directory.
+	dir, err := os.MkdirTemp(filepath.Dir(c.bin), "migration-")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(dir)
+	cmd.Dir = dir
+	cmd.Env = testkit.Env("MIGRATION_DATABASE_URL=" + c.url("notification_migrator", db))
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
@@ -202,8 +201,11 @@ func TestStage02(t *testing.T) {
 	check(t, admin, "SELECT (SELECT array_agg(version) FROM gateway.schema_migrations) = ARRAY[42] AND (SELECT array_agg(id) FROM gateway.outbox_events)=ARRAY[11]")
 
 	sql(t, admin, "CREATE DATABASE restored")
-	dump := command(t, nil, nil, "docker", "exec", c.id, "pg_dump", "-U", "postgres", "-Fc", "-n", "notification", "postgres")
-	command(t, dump, nil, "docker", "exec", "-i", c.id, "pg_restore", "-U", "postgres", "-e", "-d", "restored")
+	if err := c.lab.VerifyDB(t.Context(), c.id, c.addr); err != nil {
+		t.Fatal(err)
+	}
+	dump := testkit.Run(t, nil, nil, "docker", "exec", c.id, "pg_dump", "-U", "postgres", "-Fc", "-n", "notification", "postgres")
+	testkit.Run(t, dump, nil, "docker", "exec", "-i", c.id, "pg_restore", "-U", "postgres", "-e", "-d", "restored")
 	restored := c.connect(t, "notification_runtime", "restored")
 	check(t, restored, "SELECT count(*) >= 100000 FROM notification.notifications")
 	check(t, restored, "SELECT EXISTS(SELECT FROM notification.replay_audit) AND EXISTS(SELECT FROM notification.delivery_attempts)")

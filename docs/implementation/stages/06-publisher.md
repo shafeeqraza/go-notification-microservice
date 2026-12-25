@@ -4,7 +4,7 @@
 
 **Goal** — Publish every due notification event to a single durable RabbitMQ queue. The prerequisite is stage 05 committing outbox rows. Keep publishing in the Go process, outside the HTTP request path.
 
-## Proposed broker contract
+## Broker contract
 
 Use a durable queue named `notification.delivery.v1` and publish through the default exchange with that exact routing key. Prefer a quorum queue for replicated production deployments. Record the queue type, replication policy, overflow behavior and delivery limit as deployment configuration. A single local broker cannot survive the loss of its host.
 
@@ -46,12 +46,12 @@ A null delivery ID covers the notification’s initial external channels. A retr
 Keep publisher connections separate from consumers. Increase bounded in-flight publications only after measuring confirms and validating correlation under concurrency. Size leases for the entire batch or claim smaller batches. Monitor oldest due age, return rate, expired leases and confirmation latency. Review [quorum queue delivery limits](https://www.rabbitmq.com/docs/quorum-queues#poison-message-handling) so repeated connection failures cannot silently strand database work.
 
 - [ ] Two publishers claiming concurrently do not own the same unexpired row.
-- [ ] A missing route with a positive broker confirm never sets `published_at`.
+- [x] A missing route with a positive broker confirm never sets `published_at`.
 - [ ] Kill the publisher before send, after send and after confirmation. Each event eventually reaches the worker, with duplicate events handled safely.
 - [ ] Verify reconnection, delayed jobs, storage failure and bounded memory under a broker outage. Inspect a sample message for sensitive data.
 
-## Decisions for review
+## Deployment defaults
 
-Confirm queue naming, broker replication, delivery limits, backlog capacity and when to alert on stale publications. Set the initial batch size and confirm timeout from a staging run.
+The publisher uses a one-second interval, batches of ten, five-second confirms, a 60-second lease and a five-minute stale threshold. The quorum queue uses reject-publish overflow, a 100,000 message target, delivery limit 20 and at-least-once dead-lettering through `notification.delivery.v1.dlx` to `notification.delivery.v1.dlq`. See [configuration](../../../README.md#publishing-and-delivery). Validate capacity and timing in staging.
 
 **Next stage** [07 · Delivery worker and acknowledgements](07-worker.md)

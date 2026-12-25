@@ -47,6 +47,13 @@ Estimate planned sends per second as creates per second multiplied by average ex
 
 Estimate `drain time in seconds = remaining sends / (sustainable sends per second − incoming sends per second)`. If capacity is at or below incoming load, the backlog cannot drain. Repeat with one slow provider and check both channels. Verify peak replica count times each pool limit fits the shared database allocation, including upgrade overlap.
 
+## TODO before release — Stage 07B publisher throughput
+
+- [ ] Reproduce the [Stage 07A baseline](../../../test.md#test-isolation-and-stage-07a--2026-12-25) on a dedicated host. At 10 requests per second for two minutes, 402 events were unresolved at 118 seconds and the backlog took another 68.5 seconds to drain after traffic stopped.
+- [ ] Skip the polling delay after a full successful batch. Keep idle polling and failure backoff. Benchmark configurable publisher concurrency and larger batches separately against lease duration and database pool capacity.
+- [ ] If needed, evaluate batched result writes and bounded asynchronous confirms. Preserve per-event lease checks, mandatory returns, confirm correlation and safe retries after disconnects.
+- [ ] Rerun the [load profiles](../../../tests/load/tests.md), crash and failover tests after each change. Record sustainable throughput, delivery percentiles, overloads, dropped iterations and drain time. Require stable backlog at the agreed sustained rate and reconcile every accepted notification.
+
 ## Deployment and rollback
 
 1. Deploy additive migrations once. Validate compatibility, credentials, queue declarations and backlog limits. Back up before risky data changes.
@@ -57,6 +64,7 @@ Estimate `drain time in seconds = remaining sends / (sustainable sends per secon
 
 ## Acceptance checks
 
+- [ ] Complete the [Stage 07B publisher throughput TODO](#todo-before-release--stage-07b-publisher-throughput) and link the results.
 - [ ] CI, migration rehearsal, integration tests and the failure matrix pass with linked evidence.
 - [ ] Review the [service-to-service mTLS checklist](04a-envoy-sidecar.md#service-to-service-mtls) for each deployed connection. Link identity checks, certificate rotation tests and rollback evidence.
 - [ ] Load reports show agreed percentile latency, error budget, provider quota compliance, drain time and shared database headroom.

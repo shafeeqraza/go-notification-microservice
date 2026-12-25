@@ -1,5 +1,17 @@
 # Running the checks
 
+## Database safety
+
+Automated tests must never target existing infrastructure. Unit tests use fakes and temporary configuration. Database integration tests start new local Docker containers with random loopback ports, per-run networks and generated credentials. The shared [fixture](../internal/testkit/isolation.go) filters inherited environment settings, verifies resource ownership, checks database identity and removes only its own resources. If Docker is unavailable, the integration run fails. Never substitute a developer URL.
+
+Use `go test -count=1 -tags=integration -run TestDatabaseIsolation ./tests/integration/postgres` to verify the decoy, foreign-resource rejection and migration isolation. This works independently of the test runner. The sibling sidecar integration uses `python tests/run.py` in its own checkout and requires a matching temporary project marker.
+
+[Stage 07A](implementation/stages/07a-resilience.md) adds optional failure and workload tests. Use a dedicated Docker host for high load. Test isolation protects database contents, but concurrent suites can compete for host resources. A hard kill of the coordinator can leave resources behind. Check the exact pmf.test.run label and full Docker IDs before removing leftovers. Do not use global cleanup commands.
+
+Manual development walkthroughs, including POST examples, can write to the configured development database. They are separate from these automated tests.
+
+## Commands
+
 From this checkout, run the following in PowerShell. The package parallelism limit also works on memory-constrained hosts.
 
 ```powershell

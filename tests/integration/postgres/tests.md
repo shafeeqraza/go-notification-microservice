@@ -1,5 +1,9 @@
 # PostgreSQL integration tests
 
+## Background delivery
+
+Run `go test -tags=integration -count=1 -run TestPublisherWorkers ./tests/integration/postgres` from the service root. The test creates dedicated PostgreSQL and RabbitMQ containers with random local ports and credentials. It expects one simulated push acceptance per notification, two uncertain email attempts ending in exhaustion, a resolved event for each initial job and retry, and one quarantine entry for duplicate malformed input. It also checks lease takeover, persistent ID-only messages, dead-letter routing and mandatory returns.
+
 Run `go test -count=1 -v -tags=integration ./tests/integration/postgres/...` from the project root with Docker running. The suite builds the migration command and starts a disposable PostgreSQL 17 container on a random loopback port. It generates its own credentials and removes the container after the run.
 
 ## Stage 05 notification acceptance
